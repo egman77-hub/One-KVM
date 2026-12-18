@@ -623,7 +623,7 @@ impl OtgService {
 
         if let Some(ref paths) = hid_paths {
             let device_paths = paths.existing_paths();
-            if !device_paths.is_empty() && !wait_for_hid_devices(&device_paths, 2000).await {
+            if !device_paths.is_empty() && !wait_for_hid_devices(&device_paths, 20000).await {
                 warn!("HID devices did not appear after gadget setup");
             }
         }

@@ -770,7 +770,7 @@ impl HidBackend for OtgBackend {
             ));
         }
 
-        if !wait_for_hid_devices(&device_paths, 2000).await {
+        if !wait_for_hid_devices(&device_paths, 20000).await {
             return Err(AppError::Internal("HID devices did not appear".into()));
         }
 
