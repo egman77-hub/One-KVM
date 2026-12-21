@@ -153,6 +153,7 @@ pub(super) fn key_name_to_canonical(name: &str) -> Option<CanonicalKey> {
         "9" => Some(CanonicalKey::Digit9),
         "insert" => Some(CanonicalKey::Insert),
         "capslock" => Some(CanonicalKey::CapsLock),
+        "scrolllock" | "scroll_lock" => Some(CanonicalKey::ScrollLock),
         "printscreen" => Some(CanonicalKey::PrintScreen),
         "enter" | "return" => Some(CanonicalKey::Enter),
         "escape" | "esc" => Some(CanonicalKey::Escape),
