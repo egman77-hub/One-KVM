@@ -28,7 +28,7 @@ type DeviceOption = { value: string; label: string }
 const options = ref<Record<DeviceField, DeviceOption[]>>({ serial: [], udc: [], bluetooth: [] })
 const loading = ref(false), error = ref('')
 let generation = 0
-const drivers = computed(() => (['otg', 'ch9329', 'ch9329_otg', 'bluetooth', 'none'] as Driver[])
+const drivers = computed(() => (['otg', 'ch9329', 'ch9329_otg', 'split', 'bluetooth', 'none'] as Driver[])
   .filter(driver => props.platform?.hid.backends.includes(driver)))
 const fields = computed<DeviceField[]>(() => {
   if (props.modelValue.backend === 'bluetooth') return ['bluetooth']

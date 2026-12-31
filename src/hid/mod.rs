@@ -5,6 +5,7 @@ pub mod backend;
 mod bluetooth;
 pub mod ch9329;
 mod ch9329_proto;
+mod composite;
 pub mod consumer;
 pub mod datachannel;
 mod event_queue;
@@ -274,7 +275,10 @@ impl HidController {
 
     pub async fn prepare_otg_rebuild(&self) -> Result<()> {
         let backend_type = self.backend_type.read().await.clone();
-        if !matches!(backend_type, HidBackendType::Otg { .. }) {
+        if !matches!(
+            backend_type,
+            HidBackendType::Otg { .. } | HidBackendType::Split { .. }
+        ) {
             return Ok(());
         }
 

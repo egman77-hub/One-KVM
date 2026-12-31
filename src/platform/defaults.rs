@@ -20,7 +20,7 @@ pub fn apply(config: &mut AppConfig) {
 fn apply_windows(config: &mut AppConfig) {
     config.msd.enabled = false;
     config.hid.otg_udc = None;
-    if config.hid.backend == HidBackend::Otg {
+    if matches!(config.hid.backend, HidBackend::Otg | HidBackend::Split) {
         config.hid.backend = HidBackend::None;
     }
     if config.hid.ch9329_port == "/dev/ttyUSB0" {

@@ -1,14 +1,14 @@
 import type { HidConfig, HidConfigUpdate } from '../types/generated'
 import type { BluetoothStatus } from '../types/bluetooth'
-export type Driver = 'otg' | 'ch9329' | 'ch9329_otg' | 'bluetooth' | 'none'
+export type Driver = 'otg' | 'ch9329' | 'ch9329_otg' | 'split' | 'bluetooth' | 'none'
 export function usesCh9329(backend?: string): boolean {
-  return backend === 'ch9329' || backend === 'ch9329_otg'
+  return backend === 'ch9329' || backend === 'ch9329_otg' || backend === 'split'
 }
 export function supportsOtgFunctions(backend?: string): boolean {
-  return backend === 'otg' || backend === 'ch9329_otg'
+  return backend === 'otg' || backend === 'ch9329_otg' || backend === 'split'
 }
 export function runtimeBackend(backend?: string): string | undefined {
-  return backend === 'ch9329_otg' ? 'ch9329' : backend
+  return backend === 'ch9329_otg' || backend === 'split' ? 'ch9329' : backend
 }
 export interface HidSelection {
   backend: Driver; otg_udc: string; ch9329_port: string; ch9329_baudrate: number
@@ -31,6 +31,7 @@ export function deviceRequest(draft: HidSelection): HidConfigUpdate {
   switch (draft.backend) {
     case 'otg': return { backend, otg_udc: draft.otg_udc }
     case 'ch9329_otg': return { backend, otg_udc: draft.otg_udc, ch9329_port: draft.ch9329_port, ch9329_baudrate: draft.ch9329_baudrate }
+    case 'split': return { backend, otg_udc: draft.otg_udc, ch9329_port: draft.ch9329_port, ch9329_baudrate: draft.ch9329_baudrate }
     case 'ch9329': return { backend, ch9329_port: draft.ch9329_port, ch9329_baudrate: draft.ch9329_baudrate }
     case 'bluetooth': return { backend, bluetooth: { ...draft.bluetooth }, bluetooth_reset_pairing: true }
     case 'none': return { backend }

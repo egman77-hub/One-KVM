@@ -86,6 +86,9 @@ export default {
   settingsUi: settingsUiZh,
   hidGuide: {
     driver_ch9329_otg: 'CH9329 + OTG 复合模式',
+    driver_split: '分离模式：OTG 键盘 + CH9329 鼠标',
+    splitHelp: '键盘走 OTG gadget（接 KVM 键盘口），鼠标走 CH9329 串口（接 KVM 鼠标口）。适用于键鼠两口各自只认单功能设备的 KVM 切换器（如 9116U）。',
+    wiring_split: 'OTG 接 KVM 键盘口，CH9329 接 KVM 鼠标口，随机位一起切换到所选服务器。',
     compositeHelp: 'CH9329 负责键盘和鼠标，OTG 负责虚拟磁盘、USB 网络和 USB 音频。高级功能需在各自设置中启用。',
     wiring_ch9329_otg: 'CH9329 接 KVM 专用键鼠口，OTG 接通用 USB 口。请使用同时切换视频、键鼠和通用 USB 的操作。',
     keyboardChannel: 'CH9329 键鼠',

@@ -58,6 +58,10 @@ pub enum HidBackend {
     Ch9329,
     #[serde(rename = "ch9329_otg")]
     Ch9329Otg,
+    /// Split routing: keyboard(+consumer) → OTG gadget, mouse → CH9329 serial.
+    /// Designed for dual-port KVM hardware (e.g. 9116U) whose KB and MS
+    /// ports each only accept a single-function HID device.
+    Split,
     Bluetooth,
     #[default]
     None,
@@ -65,15 +69,21 @@ pub enum HidBackend {
 
 impl HidBackend {
     pub fn uses_ch9329(&self) -> bool {
-        matches!(self, Self::Ch9329 | Self::Ch9329Otg)
+        matches!(self, Self::Ch9329 | Self::Ch9329Otg | Self::Split)
     }
 
     pub fn uses_otg_hid(&self) -> bool {
         matches!(self, Self::Otg)
     }
 
+    /// Split uses OTG for keyboard only; gadget functions are forced to
+    /// legacy_keyboard by constrained_otg_functions().
+    pub fn uses_otg_keyboard_split(&self) -> bool {
+        matches!(self, Self::Split)
+    }
+
     pub fn supports_otg_functions(&self) -> bool {
-        matches!(self, Self::Otg | Self::Ch9329Otg)
+        matches!(self, Self::Otg | Self::Ch9329Otg | Self::Split)
     }
 
     pub fn as_str(&self) -> &'static str {
@@ -81,6 +91,7 @@ impl HidBackend {
             Self::Otg => "otg",
             Self::Ch9329 => "ch9329",
             Self::Ch9329Otg => "ch9329_otg",
+            Self::Split => "split",
             Self::Bluetooth => "bluetooth",
             Self::None => "none",
         }
@@ -344,6 +355,12 @@ impl HidConfig {
     }
 
     pub fn constrained_otg_functions(&self) -> OtgHidFunctions {
+        if self.backend.uses_otg_keyboard_split() {
+            // Split mode: OTG carries keyboard(+consumer) only, mouse goes to CH9329.
+            let mut f = OtgHidFunctions::legacy_keyboard();
+            f.consumer = true;
+            return f;
+        }
         if self.backend.uses_otg_hid() {
             self.effective_otg_functions()
         } else {
@@ -353,7 +370,9 @@ impl HidConfig {
 
     pub fn validate_platform(&self) -> crate::error::Result<()> {
         self.jiggler.validate()?;
-        if self.backend == HidBackend::Ch9329Otg && !cfg!(target_os = "linux") {
+        if (self.backend == HidBackend::Ch9329Otg || self.backend == HidBackend::Split)
+            && !cfg!(target_os = "linux")
+        {
             return Err(crate::error::AppError::BadRequest(
                 "CH9329 + OTG requires Linux with a USB device controller".into(),
             ));
@@ -362,7 +381,7 @@ impl HidConfig {
     }
 
     pub fn validate_composite_selection(&self) -> crate::error::Result<()> {
-        if self.backend != HidBackend::Ch9329Otg {
+        if self.backend != HidBackend::Ch9329Otg && self.backend != HidBackend::Split {
             return Ok(());
         }
         if self.ch9329_port.trim().is_empty()

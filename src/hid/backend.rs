@@ -33,6 +33,16 @@ pub enum HidBackendType {
         #[serde(default)]
         macos_drag: bool,
     },
+    /// Keyboard(+consumer) → OTG gadget, mouse → CH9329 serial backend.
+    Split {
+        port: String,
+        #[serde(default = "default_ch9329_baud_rate")]
+        baud_rate: u32,
+        #[serde(default)]
+        hybrid_mouse: bool,
+        #[serde(default)]
+        macos_drag: bool,
+    },
     #[default]
     None,
 }
@@ -45,6 +55,12 @@ impl From<&crate::config::HidConfig> for HidBackendType {
                 macos_drag: config.mouse_macos_drag,
             },
             HidBackend::Ch9329 | HidBackend::Ch9329Otg => Self::Ch9329 {
+                port: config.ch9329_port.clone(),
+                baud_rate: config.ch9329_baudrate,
+                hybrid_mouse: config.ch9329_hybrid_mouse,
+                macos_drag: config.mouse_macos_drag,
+            },
+            HidBackend::Split => Self::Split {
                 port: config.ch9329_port.clone(),
                 baud_rate: config.ch9329_baudrate,
                 hybrid_mouse: config.ch9329_hybrid_mouse,
@@ -64,6 +80,7 @@ impl HidBackendType {
             Self::Otg { .. } => "otg",
             Self::Bluetooth { .. } => "bluetooth",
             Self::Ch9329 { .. } => "ch9329",
+            Self::Split { .. } => "split",
             Self::None => "none",
         }
     }

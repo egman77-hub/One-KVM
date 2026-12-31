@@ -103,7 +103,9 @@ impl OtgDesiredState {
         network.validate()?;
         uac.validate()?;
         msd.validate()?;
-        let hid_functions = if hid.backend.uses_otg_hid() {
+        let hid_functions = if hid.backend.uses_otg_hid() || hid.backend.uses_otg_keyboard_split()
+        {
+            // split: constrained_otg_functions forces legacy_keyboard(+consumer)
             let functions = hid.constrained_otg_functions();
             Some(functions)
         } else {

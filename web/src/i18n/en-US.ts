@@ -86,6 +86,9 @@ export default {
   settingsUi: settingsUiEn,
   hidGuide: {
     driver_ch9329_otg: 'CH9329 + OTG composite mode',
+    driver_split: 'Split: OTG keyboard + CH9329 mouse',
+    splitHelp: 'Keyboard goes to the OTG gadget (KB port), mouse to CH9329 serial (MS port). For dual-port KVM switches (e.g. 9116U) whose keyboard and mouse ports each only accept a single-function device.',
+    wiring_split: 'Connect OTG to the KVM keyboard port and CH9329 to the mouse port. Both switch together with the selected server.',
     compositeHelp: 'CH9329 handles keyboard and mouse. OTG provides virtual media, USB networking and USB audio. Enable advanced functions in their settings.',
     wiring_ch9329_otg: 'Connect CH9329 to the dedicated keyboard/mouse port and OTG to a general USB port. Use an operation that switches video, keyboard/mouse and USB together.',
     keyboardChannel: 'CH9329 input',

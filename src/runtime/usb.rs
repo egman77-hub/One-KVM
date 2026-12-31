@@ -56,8 +56,13 @@ impl UsbCoordinator {
         self.hid.configure_jiggler(&new_config.hid);
         #[cfg(unix)]
         {
-            let transitioning_away_from_otg = old_config.hid.backend == HidBackend::Otg
-                && new_config.hid.backend != HidBackend::Otg;
+            let transitioning_away_from_otg = old_config.hid.backend.uses_otg_hid()
+                && !new_config.hid.backend.uses_otg_hid();
+            // Split keeps a keyboard leg on the OTG gadget; leaving split also
+            // requires the same detach-then-reconcile path.
+            let transitioning_away_from_split_keyboard =
+                old_config.hid.backend.uses_otg_keyboard_split()
+                    && !new_config.hid.backend.uses_otg_keyboard_split();
             let hid_unchanged = !hid_requires_reload(&old_config.hid, &new_config.hid);
             let gadget_rebuilt = crate::otg::service::OtgDesiredState::from_config(
                 &old_config.hid,
@@ -86,7 +91,7 @@ impl UsbCoordinator {
                 }
             }
 
-            if transitioning_away_from_otg {
+            if transitioning_away_from_otg || transitioning_away_from_split_keyboard {
                 self.apply_hid(
                     &old_config.hid,
                     &new_config.hid,
@@ -115,7 +120,11 @@ impl UsbCoordinator {
                 .await?;
             }
 
-            if hid_unchanged && gadget_rebuilt && new_config.hid.backend == HidBackend::Otg {
+            if hid_unchanged
+                && gadget_rebuilt
+                && (new_config.hid.backend.uses_otg_hid()
+                    || new_config.hid.backend.uses_otg_keyboard_split())
+            {
                 tracing::info!("OTG gadget rebuilt, reloading HID backend for new devices");
                 self.hid
                     .reload(hid_backend_type(&new_config.hid))
@@ -187,8 +196,9 @@ impl UsbCoordinator {
 
         tracing::info!("Applying HID config changes...");
         let backend = hid_backend_type(new_config);
-        let transitioning_away_from_otg =
-            old_config.backend == HidBackend::Otg && new_config.backend != HidBackend::Otg;
+        let transitioning_away_from_otg = (old_config.backend.uses_otg_hid()
+            || old_config.backend.uses_otg_keyboard_split())
+            && !(new_config.backend.uses_otg_hid() || new_config.backend.uses_otg_keyboard_split());
         let otg_changed = hid_otg_config_changed(old_config, new_config);
 
         if transitioning_away_from_otg {
@@ -289,7 +299,9 @@ impl UsbCoordinator {
                 .await?;
         }
 
-        if hid_config.backend == HidBackend::Otg && (options.force || old_enabled != new_enabled) {
+        if (hid_config.backend.uses_otg_hid() || hid_config.backend.uses_otg_keyboard_split())
+            && (options.force || old_enabled != new_enabled)
+        {
             self.hid
                 .reload(hid_backend_type(hid_config))
                 .await

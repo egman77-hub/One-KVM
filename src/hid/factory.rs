@@ -66,6 +66,29 @@ impl HidBackendFactory {
                     )?,
                 )))
             }
+            HidBackendType::Split {
+                port,
+                baud_rate,
+                hybrid_mouse,
+                macos_drag,
+            } => {
+                info!(
+                    "Initializing split HID backend: keyboard→OTG gadget, mouse→CH9329 on {} @ {} baud",
+                    port, baud_rate
+                );
+                let keyboard = self.create_otg_backend(*macos_drag).await?;
+                let mouse: Arc<dyn HidBackend> = Arc::new(
+                    ch9329::Ch9329Backend::with_compatibility_options(
+                        port,
+                        *baud_rate,
+                        *hybrid_mouse,
+                        *macos_drag,
+                    )?,
+                );
+                Ok(Some(Arc::new(super::composite::CompositeBackend::new(
+                    keyboard, mouse,
+                ))))
+            }
             HidBackendType::Bluetooth { config } => {
                 #[cfg(target_os = "linux")]
                 {

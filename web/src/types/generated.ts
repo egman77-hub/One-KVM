@@ -32,6 +32,7 @@ export enum HidBackend {
 	Otg = "otg",
 	Ch9329 = "ch9329",
 	Ch9329Otg = "ch9329_otg",
+	Split = "split",
 	Bluetooth = "bluetooth",
 	None = "none",
 }
