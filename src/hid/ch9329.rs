@@ -896,8 +896,8 @@ impl Ch9329Backend {
         };
 
         let mut result = Ok(());
-        for (cmd, data) in reset_sequence {
-            let release = Self::xfer_packet(port, address, cmd, &data)
+        for &(cmd, ref data) in reset_sequence {
+            let release = Self::xfer_packet(port, address, cmd, data)
                 .and_then(Self::ensure_success)
                 .map(|_| ());
             result = result.and(release);
@@ -1044,7 +1044,6 @@ impl Ch9329Backend {
         runtime: Arc<Ch9329RuntimeState>,
         keyboard_state: Arc<Mutex<KeyboardReport>>,
         mouse_state: Arc<Mutex<MouseState>>,
-        release_mouse_only: bool,
         init_tx: mpsc::Sender<Result<ChipInfo>>,
     ) {
         runtime.set_initialized(true);
@@ -1200,7 +1199,6 @@ impl HidBackend for Ch9329Backend {
         let runtime = self.runtime.clone();
         let keyboard_state = self.keyboard_state.clone();
         let mouse_state = self.mouse_state.clone();
-        let release_mouse_only = self.release_mouse_only;
 
         let handle = thread::Builder::new()
             .name("ch9329-worker".to_string())
@@ -1215,7 +1213,6 @@ impl HidBackend for Ch9329Backend {
                     runtime,
                     keyboard_state,
                     mouse_state,
-                    release_mouse_only,
                     init_tx,
                 );
             })
