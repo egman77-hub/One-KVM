@@ -78,11 +78,12 @@ impl HidBackendFactory {
                 );
                 let keyboard = self.create_otg_backend(*macos_drag).await?;
                 let mouse: Arc<dyn HidBackend> = Arc::new(
-                    ch9329::Ch9329Backend::with_compatibility_options(
+                    ch9329::Ch9329Backend::with_release_options(
                         port,
                         *baud_rate,
                         *hybrid_mouse,
                         *macos_drag,
+                        true, // mouse leg drives a mouse-only HID device
                     )?,
                 );
                 Ok(Some(Arc::new(super::composite::CompositeBackend::new(

@@ -88,7 +88,7 @@ const metrics = computed(() => {
   return result
 })
 const fields = computed(() => [
-  [t('settingsUi.softwareVersion'), system.version ? `One-KVM v${system.version}` : '—'],
+  [t('settingsUi.softwareVersion'), system.version ? `One-KVM v${system.version} · CarveOut (fork 0.3.0-cardveout.1)` : '—'],
   [t('settingsUi.operatingSystem'), host.value?.operating_system || '—'],
   [t('settingsUi.processor'), system.deviceInfo?.cpu_model || '—'],
   [t('settingsUi.architecture'), host.value?.architecture || '—'],
@@ -162,6 +162,7 @@ async function copyInfo() {
         </div>
       </dl>
       <div class="project-links">
+        <RouterLink to="/fork-info">{{ t('fork.title') }}<ExternalLink /></RouterLink>
         <a href="https://github.com/mofeng-git/One-KVM" target="_blank" rel="noopener noreferrer"
           >{{ t('settingsUi.project') }}<ExternalLink /></a
         ><a href="https://docs.one-kvm.cn/" target="_blank" rel="noopener noreferrer"

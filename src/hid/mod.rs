@@ -425,9 +425,11 @@ impl HidController {
     }
 
     async fn ch9329_backend(&self) -> Result<Arc<dyn HidBackend>> {
+        // Split routing also drives a CH9329-protocol device (mouse leg);
+        // CompositeBackend delegates descriptor apply/read to that leg.
         if !matches!(
             *self.backend_type.read().await,
-            HidBackendType::Ch9329 { .. }
+            HidBackendType::Ch9329 { .. } | HidBackendType::Split { .. }
         ) {
             return Err(AppError::BadRequest(
                 "Current HID backend is not CH9329".to_string(),

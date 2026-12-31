@@ -1,5 +1,42 @@
 import { settingsUiZh } from './settings-ui'
 export default {
+  fork: {
+    title: '定制版信息 (CarveOut Fork)',
+    versionCard: '版本与构建',
+    base: '上游基线',
+    customVersion: '定制版本号',
+    build: '构建方式',
+    diffList: '与官方差异清单',
+    footer: '本页面为卡维奥定制分支静态说明；升级同步上游后请对照 feat/split-hid 分支提交记录更新本页。',
+    split: {
+      title: '新增 HID 后端：分离路由（split）',
+      detail: '键盘/多媒体走 OTG gadget、鼠标走 CH9329 串口，面向键鼠两口各只认单功能设备的 KVM 切换器（如 9116U：插入复合设备会导致整机失控）。新增 CompositeBackend 双后端合成（运行时状态合并、复位/关闭双腿执行）；OTG 侧在 split 模式强制 legacy_keyboard(+consumer)；gadget 重建/UDC 校验/reload 路径同步适配 split；Windows 平台 split 自动降级 none。',
+    },
+    mouse_only: {
+      title: 'CH9329 释放序列 mouse_only 变体',
+      detail: 'split 的鼠标腿初始化的 release_state_on_port 只发 0x04/0x05 鼠标释放帧，跳过键盘帧——允许对端为纯鼠标 HID 设备（RP2350 自制固件纯鼠标档），否则 one-kvm 对纯鼠标设备初始化必失败。',
+    },
+    hidg_wait: {
+      title: 'hidg 设备等待 2s→20s',
+      detail: '慢枚举的 legacy KVM（9116U）上 OTG gadget 就绪需要更久，放宽等待避免误判启动失败。',
+    },
+    scrolllock: {
+      title: 'MCP 暴露 ScrollLock 键名',
+      detail: '供 KVM 通道热键（如 9116U 的 Scroll Lock×2+数字 切机）远程触发。',
+    },
+    descriptor_gate: {
+      title: 'CH9329 高级设备标识页放行 split',
+      detail: 'ch9329_backend() 允许 Split 后端读写设备 USB 描述符（CompositeBackend 已委托至鼠标腿）；修复 split 下"VID/PID·制造商"页报 Current HID backend is not CH9329。',
+    },
+    udc_check: {
+      title: 'split 保存时 UDC 在场校验',
+      detail: 'usb_update 的控制器存在性检查覆盖 split（与 ch9329_otg 同路径），防止选了不存在的 UDC 保存成功但运行失败。',
+    },
+    fork_info: {
+      title: '关于页定制版入口（本页）',
+      detail: '/fork-info 静态路由页 + 关于页入口按钮，展示 fork 版本、上游基线与差异清单。',
+    },
+  },
   pxe: {
     proxy: '由原有 DHCP 服务器分配地址。如果电脑拿不到 IP，请检查路由器和网卡是否在同一广播域。',
     isoOnly: '请选择 ISO 文件。',

@@ -59,7 +59,8 @@ where
     staged_config.hid.validate_platform()?;
     staged_config.hid.validate_composite_selection()?;
     #[cfg(unix)]
-    if staged_config.hid.backend == HidBackend::Ch9329Otg
+    if (staged_config.hid.backend == HidBackend::Ch9329Otg
+        || staged_config.hid.backend == HidBackend::Split)
         && (old_config.hid.backend != staged_config.hid.backend
             || old_config.hid.otg_udc != staged_config.hid.otg_udc)
         && !crate::otg::list_udc_devices()

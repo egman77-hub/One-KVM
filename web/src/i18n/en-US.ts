@@ -1,5 +1,42 @@
 import { settingsUiEn } from './settings-ui'
 export default {
+  fork: {
+    title: 'Custom Build Info (CarveOut Fork)',
+    versionCard: 'Version & Build',
+    base: 'Upstream baseline',
+    customVersion: 'Fork version',
+    build: 'Build',
+    diffList: 'Differences from upstream',
+    footer: 'Static page for the CarveOut fork branch. Update this page against feat/split-hid commits after syncing upstream.',
+    split: {
+      title: 'New HID backend: split routing',
+      detail: 'Keyboard/consumer via OTG gadget, mouse via CH9329 serial. For KVM switches whose KB and MS ports each accept only a single-function HID device (e.g. 9116U goes completely out of control when a composite device is plugged in). Adds CompositeBackend (merged runtime snapshot, dual-leg reset/shutdown), forces legacy_keyboard(+consumer) on OTG in split mode, adapts gadget rebuild/UDC validation/reload paths, downgrades to none on Windows.',
+    },
+    mouse_only: {
+      title: 'mouse_only variant of CH9329 release sequence',
+      detail: 'release_state_on_port for the split mouse leg sends only 0x04/0x05 mouse release frames and skips keyboard frames, so the device behind the port may be a mouse-only HID (RP2350 custom firmware in pure-mouse mode); otherwise init against a pure-mouse device always fails.',
+    },
+    hidg_wait: {
+      title: 'hidg device wait 2s→20s',
+      detail: 'Slow-enum legacy KVM hosts (9116U) need longer for OTG gadget nodes to settle.',
+    },
+    scrolllock: {
+      title: 'MCP exposes ScrollLock key name',
+      detail: 'Enables remote-triggerable KVM channel hotkeys (e.g. 9116U Scroll Lock×2 + digit channel switching).',
+    },
+    descriptor_gate: {
+      title: 'CH9329 advanced USB identity page allows split',
+      detail: 'ch9329_backend() accepts the Split backend for descriptor apply/read (delegated to the mouse leg by CompositeBackend); fixes "Current HID backend is not CH9329" on the VID/PID page under split.',
+    },
+    udc_check: {
+      title: 'UDC presence check on split save',
+      detail: 'usb_update controller-existence validation now covers split (same path as ch9329_otg).',
+    },
+    fork_info: {
+      title: 'About-page fork entry (this page)',
+      detail: '/fork-info static route + entry button on the About page showing fork version, upstream baseline and the change list.',
+    },
+  },
   pxe: {
     proxy: 'An existing DHCP server must assign addresses. If a PC gets no address, check that the router and client share a broadcast domain.',
     isoOnly: 'Choose an ISO file.',

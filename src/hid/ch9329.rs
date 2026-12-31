@@ -221,6 +221,7 @@ enum WorkerCommand {
         result_tx: oneshot::Sender<Result<Ch9329DescriptorState>>,
     },
     ResetState {
+        mouse_only: bool,
         result_tx: Option<oneshot::Sender<Result<()>>>,
     },
     Shutdown,
@@ -239,6 +240,7 @@ pub struct Ch9329Backend {
     address: u8,
     hybrid_mouse: bool,
     macos_drag: bool,
+    release_mouse_only: bool,
     macos_drag_state: Mutex<super::macos_drag::MacosDrag>,
     runtime: Arc<Ch9329RuntimeState>,
 }
@@ -262,6 +264,18 @@ impl Ch9329Backend {
         hybrid_mouse: bool,
         macos_drag: bool,
     ) -> Result<Self> {
+        Self::with_release_options(port_path, baud_rate, hybrid_mouse, macos_drag, false)
+    }
+
+    /// `release_mouse_only=true`: the device behind this port is a
+    /// mouse-only HID (split routing leg); init/release skips keyboard frames.
+    pub fn with_release_options(
+        port_path: &str,
+        baud_rate: u32,
+        hybrid_mouse: bool,
+        macos_drag: bool,
+        release_mouse_only: bool,
+    ) -> Result<Self> {
         Ok(Self {
             port_path: port_path.to_string(),
             baud_rate,
@@ -275,6 +289,7 @@ impl Ch9329Backend {
             address: DEFAULT_ADDR,
             hybrid_mouse,
             macos_drag,
+            release_mouse_only,
             macos_drag_state: Mutex::new(super::macos_drag::MacosDrag::default()),
             runtime: Arc::new(Ch9329RuntimeState::new()),
         })
@@ -849,6 +864,7 @@ impl Ch9329Backend {
             }
             WorkerCommand::ResetState {
                 result_tx: Some(result_tx),
+                ..
             } => {
                 let _ = result_tx.send(Err(err()));
             }
@@ -856,13 +872,28 @@ impl Ch9329Backend {
         }
     }
 
-    fn release_state_on_port(port: &mut dyn serialport::SerialPort, address: u8) -> Result<()> {
-        let reset_sequence = [
-            (cmd::SEND_KB_GENERAL_DATA, vec![0; 8]),
-            (cmd::SEND_MS_REL_DATA, vec![0x01, 0, 0, 0, 0]),
-            (cmd::SEND_MS_ABS_DATA, vec![0x02, 0, 0, 0, 0, 0, 0]),
-            (cmd::SEND_KB_MEDIA_DATA, vec![0x02, 0, 0, 0]),
-        ];
+    fn release_state_on_port(
+        port: &mut dyn serialport::SerialPort,
+        address: u8,
+        mouse_only: bool,
+    ) -> Result<()> {
+        // mouse_only: the CH9329 leg behind a `split` routing drives a
+        // mouse-only HID device (e.g. RP2350 firmware in pure-mouse mode),
+        // which honestly nacks keyboard frames. Sending keyboard releases
+        // there would fail init, so skip them.
+        let reset_sequence: &[(_, Vec<u8>)] = if mouse_only {
+            &[
+                (cmd::SEND_MS_REL_DATA, vec![0x01, 0, 0, 0, 0]),
+                (cmd::SEND_MS_ABS_DATA, vec![0x02, 0, 0, 0, 0, 0, 0]),
+            ]
+        } else {
+            &[
+                (cmd::SEND_KB_GENERAL_DATA, vec![0; 8]),
+                (cmd::SEND_MS_REL_DATA, vec![0x01, 0, 0, 0, 0]),
+                (cmd::SEND_MS_ABS_DATA, vec![0x02, 0, 0, 0, 0, 0, 0]),
+                (cmd::SEND_KB_MEDIA_DATA, vec![0x02, 0, 0, 0]),
+            ]
+        };
 
         let mut result = Ok(());
         for (cmd, data) in reset_sequence {
@@ -1013,6 +1044,7 @@ impl Ch9329Backend {
         runtime: Arc<Ch9329RuntimeState>,
         keyboard_state: Arc<Mutex<KeyboardReport>>,
         mouse_state: Arc<Mutex<MouseState>>,
+        release_mouse_only: bool,
         init_tx: mpsc::Sender<Result<ChipInfo>>,
     ) {
         runtime.set_initialized(true);
@@ -1104,8 +1136,9 @@ impl Ch9329Backend {
                         port = new_port;
                     }
                 }
-                Ok(WorkerCommand::ResetState { result_tx }) => {
-                    let result = Self::release_state_on_port(port.as_mut(), address);
+                Ok(WorkerCommand::ResetState { mouse_only, result_tx }) => {
+                    let result =
+                        Self::release_state_on_port(port.as_mut(), address, mouse_only);
                     let success = result.is_ok();
                     if let Err(ref err) = result {
                         Self::record_runtime_error(&runtime, err);
@@ -1167,6 +1200,7 @@ impl HidBackend for Ch9329Backend {
         let runtime = self.runtime.clone();
         let keyboard_state = self.keyboard_state.clone();
         let mouse_state = self.mouse_state.clone();
+        let release_mouse_only = self.release_mouse_only;
 
         let handle = thread::Builder::new()
             .name("ch9329-worker".to_string())
@@ -1181,6 +1215,7 @@ impl HidBackend for Ch9329Backend {
                     runtime,
                     keyboard_state,
                     mouse_state,
+                    release_mouse_only,
                     init_tx,
                 );
             })
@@ -1355,6 +1390,7 @@ impl HidBackend for Ch9329Backend {
     async fn reset(&self) -> Result<()> {
         let (result_tx, result_rx) = oneshot::channel();
         self.enqueue_command(WorkerCommand::ResetState {
+            mouse_only: self.release_mouse_only,
             result_tx: Some(result_tx),
         })?;
         result_rx
@@ -1371,7 +1407,10 @@ impl HidBackend for Ch9329Backend {
             // No mouse event may enter the queue between final release and
             // shutdown. Drop this guard before joining: the worker clears state.
             let _mouse = self.mouse_state.lock();
-            let _ = self.enqueue_command(WorkerCommand::ResetState { result_tx: None });
+            let _ = self.enqueue_command(WorkerCommand::ResetState {
+                mouse_only: self.release_mouse_only,
+                result_tx: None,
+            });
             let sender = self.worker_tx.lock().take();
             if let Some(sender) = sender {
                 let _ = sender.send(WorkerCommand::Shutdown);
@@ -1777,6 +1816,7 @@ mod tests {
         assert!(futures::poll!(&mut reset).is_pending());
         let WorkerCommand::ResetState {
             result_tx: Some(result_tx),
+            ..
         } = rx.try_recv().unwrap()
         else {
             panic!("expected a reset that requires an acknowledgement");
