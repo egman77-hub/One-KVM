@@ -10,7 +10,7 @@ export default {
     footer: '本页面为卡维奥定制分支静态说明；升级同步上游后请对照 feat/split-hid 分支提交记录更新本页。',
     split: {
       title: '新增 HID 后端：分离路由（split）',
-      detail: '键盘/多媒体走 OTG gadget、鼠标走 CH9329 串口，面向键鼠两口各只认单功能设备的 KVM 切换器（如 9116U：插入复合设备会导致整机失控）。新增 CompositeBackend 双后端合成（运行时状态合并、复位/关闭双腿执行）；OTG 侧在 split 模式强制 legacy_keyboard(+consumer)；gadget 重建/UDC 校验/reload 路径同步适配 split；Windows 平台 split 自动降级 none。',
+      detail: '键盘/多媒体走 OTG gadget、鼠标走 CH9329 串口，面向键鼠两口各只认单功能设备的 KVM 切换器（如 9116U：插入复合设备会导致整机失控，含 OTG 腿在内——已确认）。新增 CompositeBackend 双后端合成（运行时状态合并、复位/关闭双腿执行）；OTG 侧在 split 模式强制 legacy_keyboard(+consumer)；enforce_invariants 在 split 下硬关虚拟磁盘/USB网络/USB音频（防 OTG 复合化挂死 KVM）；gadget 重建/UDC 校验/reload 路径同步适配 split；Windows 平台 split 自动降级 none。',
     },
     mouse_only: {
       title: 'CH9329 释放序列 mouse_only 变体',
@@ -124,7 +124,7 @@ export default {
   hidGuide: {
     driver_ch9329_otg: 'CH9329 + OTG 复合模式',
     driver_split: '分离模式：OTG 键盘 + CH9329 鼠标',
-    splitHelp: '键盘走 OTG gadget（接 KVM 键盘口），鼠标走 CH9329 串口（接 KVM 鼠标口）。适用于键鼠两口各自只认单功能设备的 KVM 切换器（如 9116U）。',
+    splitHelp: '键盘走 OTG gadget（接 KVM 键盘口），鼠标走 CH9329 串口（接 KVM 鼠标口）。适用于键鼠两口各自只认单功能设备的 KVM 切换器（如 9116U）。注意：该模式下虚拟磁盘、USB 网络、USB 音频会被强制关闭——OTG 口必须保持单功能键盘，否则插入 KVM 会导致其整机失控。',
     wiring_split: 'OTG 接 KVM 键盘口，CH9329 接 KVM 鼠标口，随机位一起切换到所选服务器。',
     compositeHelp: 'CH9329 负责键盘和鼠标，OTG 负责虚拟磁盘、USB 网络和 USB 音频。高级功能需在各自设置中启用。',
     wiring_ch9329_otg: 'CH9329 接 KVM 专用键鼠口，OTG 接通用 USB 口。请使用同时切换视频、键鼠和通用 USB 的操作。',

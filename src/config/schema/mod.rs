@@ -54,6 +54,15 @@ impl AppConfig {
             self.otg_network.enabled = false;
             self.uac.enabled = false;
         }
+        // KVM switches like the 9116U lose control of the whole unit when a
+        // composite device is plugged into a port; the OTG leg of `split`
+        // must therefore stay a single-function keyboard — no virtual media,
+        // USB networking or audio on top.
+        if self.hid.backend == HidBackend::Split {
+            self.msd.enabled = false;
+            self.otg_network.enabled = false;
+            self.uac.enabled = false;
+        }
         if self.hid.backend == HidBackend::Bluetooth {
             self.hid.mouse_absolute = false;
         }
