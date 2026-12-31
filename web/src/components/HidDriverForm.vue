@@ -137,6 +137,7 @@ defineExpose({ refresh, loading })
     </div>
     <p v-if="modelValue.backend === 'none'" class="text-sm text-muted-foreground">{{ t('hidGuide.disabledHelp') }}</p>
     <p v-if="!deviceOnly && modelValue.backend === 'ch9329_otg'" class="text-sm text-muted-foreground">{{ t('hidGuide.compositeHelp') }}</p>
+    <p v-if="!deviceOnly && modelValue.backend === 'split'" class="text-sm text-muted-foreground">{{ t('hidGuide.splitHelp') }}</p>
     <div v-for="field in fields" :key="field" class="grid min-w-0 gap-4"
       :class="{
         'grid-cols-[minmax(0,1fr)_7rem]': !horizontal && field === 'serial',
