@@ -882,6 +882,38 @@ impl Ch9329Backend {
         format!("r,{},{}\nh\n", width, height)
     }
 
+    /// Ask a Pico "plus9329" firmware which line-protocol version it speaks
+    /// (`v` -> `ok v <n>\n`). `None` means no answer: a stock CH9329 or a Pico
+    /// image older than the `v` command, so line commands must not be sent.
+    fn query_pico_line_version(port: &mut dyn serialport::SerialPort) -> Option<u32> {
+        let _ = port.clear(serialport::ClearBuffer::Input);
+        port.write_all(b"v\n").ok()?;
+        let _ = port.flush();
+        let deadline = Instant::now() + Duration::from_millis(300);
+        let mut buf = Vec::with_capacity(24);
+        while Instant::now() < deadline && buf.len() < 24 {
+            let mut byte = [0u8; 1];
+            match port.read(&mut byte) {
+                Ok(1) => {
+                    buf.push(byte[0]);
+                    if byte[0] == b'\n' {
+                        break;
+                    }
+                }
+                Ok(_) => continue,
+                Err(_) => break,
+            }
+        }
+        Self::parse_line_version(&buf)
+    }
+
+    /// Extract `<n>` from a `ok v <n>` line reply.
+    fn parse_line_version(buf: &[u8]) -> Option<u32> {
+        let text = std::str::from_utf8(buf).ok()?;
+        let version = text.trim().strip_prefix("ok v ")?.trim();
+        version.parse::<u32>().ok()
+    }
+
     fn wait_reconnect_delay(rx: &mpsc::Receiver<WorkerCommand>) -> bool {
         let deadline = Instant::now() + Duration::from_millis(RECONNECT_DELAY_MS);
         loop {
@@ -1096,6 +1128,8 @@ impl Ch9329Backend {
         runtime.set_initialized(true);
 
         let mut init_tx = Some(init_tx);
+        // None = not probed yet; Some(None) = probed and unsupported.
+        let mut pico_line_version: Option<Option<u32>> = None;
         let mut port = loop {
             match Self::open_ready_port(&port_path, baud_rate, address) {
                 Ok((port, info)) => {
@@ -1203,20 +1237,37 @@ impl Ch9329Backend {
                     }
                 }
                 Ok(WorkerCommand::ScreenGeometry { width, height }) => {
-                    if Self::worker_is_pico_firmware(&chip_info) {
-                        if let Err(err) = Self::write_screen_geometry_line(
-                            port.as_mut(),
-                            width,
-                            height,
-                        ) {
-                            Self::record_runtime_error(&runtime, &err);
-                            let Some(new_port) = recover_port(port) else {
-                                break;
-                            };
-                            port = new_port;
-                        } else {
-                            runtime.set_online();
+                    if !Self::worker_is_pico_firmware(&chip_info) {
+                        continue;
+                    }
+                    // Probe once so the log shows which firmware answered. An old
+                    // image without `v` still gets the geometry (it answers ERR,
+                    // which is ignored), so the probe never blocks the push.
+                    if pico_line_version.is_none() {
+                        let queried = Self::query_pico_line_version(port.as_mut());
+                        match queried {
+                            Some(v) => info!(
+                                "Pico plus9329 line protocol v{}: pushing screen geometry",
+                                v
+                            ),
+                            None => warn!(
+                                "Pico firmware did not answer `v`; pushing screen geometry anyway"
+                            ),
                         }
+                        pico_line_version = Some(queried);
+                    }
+                    if let Err(err) = Self::write_screen_geometry_line(
+                        port.as_mut(),
+                        width,
+                        height,
+                    ) {
+                        Self::record_runtime_error(&runtime, &err);
+                        let Some(new_port) = recover_port(port) else {
+                            break;
+                        };
+                        port = new_port;
+                    } else {
+                        runtime.set_online();
                     }
                 }
                 Ok(WorkerCommand::Shutdown) => break,
@@ -1787,6 +1838,18 @@ mod tests {
         assert_eq!(
             Ch9329Backend::screen_geometry_lines(1920, 1080),
             "r,1920,1080\nh\n"
+        );
+    }
+
+    #[test]
+    fn test_parse_line_version() {
+        assert_eq!(Ch9329Backend::parse_line_version(b"ok v 2\n"), Some(2));
+        assert_eq!(Ch9329Backend::parse_line_version(b"ok v 10\r\n"), Some(10));
+        assert_eq!(Ch9329Backend::parse_line_version(b"ERR\n"), None);
+        assert_eq!(Ch9329Backend::parse_line_version(b"ok v x\n"), None);
+        assert_eq!(
+            Ch9329Backend::parse_line_version(b"ok r 1920 1080\n"),
+            None
         );
     }
 
