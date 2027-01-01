@@ -37,7 +37,7 @@ const configStore = useConfigStore()
 const targetsStore = useTargetsStore()
 
 /** The active computer's Screen tab can hide the console cursor as well. */
-const showCursorEnabledHere = computed(() => targetsStore.active?.target.screen?.showCursor !== false)
+const showCursorEnabledHere = computed(() => targetsStore.active?.target.screen?.show_cursor !== false)
 
 const DEFAULT_MOUSE_MOVE_SEND_INTERVAL_MS = 16
 

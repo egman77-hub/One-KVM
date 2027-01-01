@@ -145,7 +145,7 @@ const streamNextRetryMs = ref<number | null>(null)
 const videoContentBox = ref<VideoContentBox | null>(null)
 /** Picture box found by sampling the live frames. */
 const detectedContentBox = ref<VideoContentBox | null>(null)
-const borderCropEnabled = computed(() => targetsStore.active?.target.screen?.cropBorders !== false)
+const borderCropEnabled = computed(() => targetsStore.active?.target.screen?.crop_borders !== false)
 /** Screen resolution configured for the active computer (0 = not set). */
 const configuredScreenSize = computed(() => {
   const calibration = targetsStore.active?.target.screen?.calibration
@@ -287,7 +287,7 @@ let accumulatedDelta = { x: 0, y: 0 }
 /** Browser-level global switch from the HID popover ("Show Cursor"). */
 const browserCursorVisible = ref(localStorage.getItem('hidShowCursor') !== 'false')
 /** Per-computer switch on the Screen tab ("Show Cursor"), secondary to the global one. */
-const consoleCursorShown = computed(() => targetsStore.active?.target.screen?.showCursor !== false)
+const consoleCursorShown = computed(() => targetsStore.active?.target.screen?.show_cursor !== false)
 /**
  * The console draws its own crosshair at the locally accumulated pointer
  * position. In relative mouse mode that position drifts away from the real
@@ -2680,8 +2680,8 @@ async function finishCalibration() {
   try {
     await targetsApi.update(targetId, {
       screen: {
-        cropBorders: storedScreen?.cropBorders ?? true,
-        showCursor: storedScreen?.showCursor !== false,
+        crop_borders: storedScreen?.crop_borders ?? true,
+        show_cursor: storedScreen?.show_cursor !== false,
         calibration: {
           a: inverse[0]!,
           b: inverse[1]!,

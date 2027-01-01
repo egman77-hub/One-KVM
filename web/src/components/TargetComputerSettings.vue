@@ -95,7 +95,7 @@ const tabTriggerClass = 'h-8 gap-1.5 rounded-md border-0 bg-transparent text-mut
 const audio = reactive({ enabled: false, device: AUTO, quality: 'balanced' })
 const wol = reactive({ mac: '', iface: '' })
 const atx = ref<AtxFormValue>(emptyAtx())
-const screen = reactive({ width: 0, height: 0, cropBorders: true, showCursor: true })
+const screen = reactive({ width: 0, height: 0, crop_borders: true, show_cursor: true })
 const calibration = computed(() => item.value?.target.screen?.calibration)
 const calibrated = computed(() => !!calibration.value?.enabled)
 
@@ -212,8 +212,8 @@ function syncForm() {
   if (!changed('screen')) {
     screen.width = target.screen.calibration.width
     screen.height = target.screen.calibration.height
-    screen.cropBorders = target.screen.cropBorders
-    screen.showCursor = target.screen.showCursor
+    screen.crop_borders = target.screen.crop_borders
+    screen.show_cursor = target.screen.show_cursor
     baseline.screen = draft.value.screen
   }
 }
@@ -383,8 +383,8 @@ function screenConfig(): TargetScreenConfig {
     height: Math.max(0, Math.round(screen.height || 0)),
   }
   return {
-    cropBorders: screen.cropBorders,
-    showCursor: screen.showCursor,
+    crop_borders: screen.crop_borders,
+    show_cursor: screen.show_cursor,
     calibration: { ...(calibration.value ?? IDENTITY_CALIBRATION), ...size },
   }
 }
@@ -617,7 +617,7 @@ async function wake() {
               <Label :for="`target-${targetId}-crop-borders`">{{ t('targets.cropBorders') }}</Label>
               <p class="text-xs text-muted-foreground">{{ t('targets.cropBordersHint') }}</p>
             </div>
-            <Switch :id="`target-${targetId}-crop-borders`" v-model="screen.cropBorders" />
+            <Switch :id="`target-${targetId}-crop-borders`" v-model="screen.crop_borders" />
           </div>
           <Separator />
           <div class="flex items-start justify-between gap-4">
@@ -625,7 +625,7 @@ async function wake() {
               <Label :for="`target-${targetId}-show-cursor`">{{ t('targets.showCursor') }}</Label>
               <p class="text-xs text-muted-foreground">{{ t('targets.showCursorHint') }}</p>
             </div>
-            <Switch :id="`target-${targetId}-show-cursor`" v-model="screen.showCursor" />
+            <Switch :id="`target-${targetId}-show-cursor`" v-model="screen.show_cursor" />
           </div>
           <Separator />
           <div class="space-y-2">

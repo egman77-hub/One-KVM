@@ -286,7 +286,7 @@ export interface TargetScreenConfig {
 	 * 1440x900 centred). The console fits the detected content box to the
 	 * viewport instead of the padded capture frame.
 	 */
-	cropBorders: boolean;
+	crop_borders: boolean;
 	/**
 	 * Show the console's own pointer overlay / crosshair for this computer.
 	 * In relative mouse mode that overlay is only a local accumulation, so it
@@ -295,7 +295,7 @@ export interface TargetScreenConfig {
 	 * polarity as the console's global "Show Cursor" switch, which is the
 	 * master switch: both must be on for the overlay to appear.
 	 */
-	showCursor: boolean;
+	show_cursor: boolean;
 }
 
 export interface TargetAudioConfig {
