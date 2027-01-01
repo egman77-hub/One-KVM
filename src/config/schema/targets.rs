@@ -45,6 +45,8 @@ pub struct TargetConfig {
     pub wol: TargetWolConfig,
     /// Power control (ATX relays or GPIO) wired to this target.
     pub atx: TargetAtxConfig,
+    /// Screen geometry / cursor calibration (UI "屏幕" group).
+    pub screen: TargetScreenConfig,
 }
 
 /// Per-target HID settings: the driver and device chosen for this target plus
@@ -123,6 +125,79 @@ impl TargetHidConfig {
         hid.bluetooth = self.bluetooth.clone();
         hid
     }
+}
+
+/// Per-target screen geometry and cursor calibration.
+///
+/// Why: the absolute-mouse path maps a normalized console-cursor position
+/// (0..1) into device units using a screen resolution, and legacy KVM video
+/// capture may add black borders / scaling, so a plain resolution multiply
+/// cannot land the injected cursor exactly under the on-screen pointer.
+///
+/// This struct stores an affine transform (a..f, OpenCV-style 2x3 matrix)
+/// mapping normalized console coordinates (x,y in 0..1, AFTER video-rotation
+/// normalization) into normalized *real screen* coordinates (u,v in 0..1)
+/// which the HID layer then scales by resolution.
+///
+/// Calibration acquisition — three modes, in planned order:
+///
+/// 1. `resolution_only` (baseline): identity affine; only resolution matters.
+/// 2. MANUAL wizard (this iteration): the UI asks the operator to place a
+///    crosshair over four screen corners shown in the live video; the four
+///    correspondences (console x,y -> true screen corner u,v) are fitted to
+///    the affine in the frontend and saved here. Works with zero agents on
+///    the target machine, including BIOS screens.
+/// 3. AGENT auto (planned): where SSH is available on the target, one-kvm
+///    moves the pointer to known normalized points, queries the real cursor
+///    (xdotool / PowerShell Cursor.Position), and fits the same affine
+///    without human input.
+///
+/// RESERVED — visual self-calibration (no agent, no human):
+///    Detect the OS cursor inside the captured video frame after commanded
+///    moves (template matching of the standard arrow; multi-scale for DPI),
+///    derive (u,v) automatically and fit. Reqs: cv feature (e.g. `cvise`/
+///    `opencv` crate or minimal Rust SAD matcher), cursor theme assumptions,
+///    several seconds per round; robustness is theme-dependent, so it stays
+///    a stretch goal behind modes 1/2. Revisit when machines with exotic
+///    cursors / rotated panels appear in the field.
+#[typeshare]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ScreenCalibration {
+    /// 2x3 affine: u = a*x + b*y + c ; v = d*x + e*y + f
+    pub a: f64,
+    pub b: f64,
+    pub c: f64,
+    pub d: f64,
+    pub e: f64,
+    pub f: f64,
+    /// Real screen resolution this calibration was fitted against.
+    pub width: u32,
+    pub height: u32,
+    /// True once the manual/agent wizard completed.
+    pub enabled: bool,
+}
+
+impl Default for ScreenCalibration {
+    fn default() -> Self {
+        // identity
+        Self { a: 1.0, b: 0.0, c: 0.0, d: 0.0, e: 1.0, f: 0.0, width: 0, height: 0, enabled: false }
+    }
+}
+
+impl ScreenCalibration {
+    /// Map normalized console coordinates to normalized real-screen coords.
+    pub fn apply(&self, x: f64, y: f64) -> (f64, f64) {
+        (self.a * x + self.b * y + self.c, self.d * x + self.e * y + self.f)
+    }
+}
+
+/// Per-target screen settings group (UI: "屏幕" tab on the computer page).
+#[typeshare]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TargetScreenConfig {
+    pub calibration: ScreenCalibration,
 }
 
 /// USB gadget functions (virtual media, network, audio) a target uses when

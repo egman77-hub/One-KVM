@@ -112,6 +112,10 @@ impl RuntimeBuilder {
         hid.set_bond_store(config_store.hid_bonds());
         hid.set_event_bus(events.clone()).await;
         hid.configure_jiggler(&config.hid);
+        // Per-target cursor calibration: the boot-time active target wins.
+        if let Some(active) = config.targets.as_ref().and_then(|t| t.active()) {
+            hid.set_screen_calibration(active.screen.calibration.clone());
+        }
         hid.set_screen_resolution(video_resolution.width, video_resolution.height)
             .await;
         if let Err(error) = hid.init().await {

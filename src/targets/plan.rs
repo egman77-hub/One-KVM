@@ -5,8 +5,8 @@
 
 use crate::config::{
     AppConfig, AtxDriverType, AudioConfig, HidBackend, TargetAtxConfig, TargetAudioConfig,
-    TargetConfig, TargetHidConfig, TargetUsbFunctions, TargetWolConfig, TargetsConfig,
-    VideoConfig,
+    TargetConfig, TargetHidConfig, TargetScreenConfig, TargetUsbFunctions, TargetWolConfig,
+    TargetsConfig, VideoConfig,
 };
 use crate::error::{AppError, Result};
 
@@ -276,6 +276,8 @@ pub struct TargetChanges {
     pub audio: Option<TargetAudioConfig>,
     pub wol: Option<TargetWolConfig>,
     pub atx: Option<TargetAtxConfig>,
+    /// Screen geometry / cursor calibration for this computer.
+    pub screen: Option<TargetScreenConfig>,
 }
 
 impl TargetChanges {
@@ -315,6 +317,9 @@ impl TargetChanges {
                 }
             }
             target.atx = atx;
+        }
+        if let Some(screen) = self.screen {
+            target.screen = screen;
         }
         Ok(())
     }
@@ -723,6 +728,7 @@ mod tests {
             },
             wol: TargetWolConfig::default(),
             atx: TargetAtxConfig::default(),
+            screen: crate::config::TargetScreenConfig::default(),
         };
         config.targets.as_mut().unwrap().items.push(b);
         config
@@ -1116,6 +1122,50 @@ mod tests {
         .unwrap_err();
         assert!(matches!(err, AppError::BadRequest(_)));
         assert_eq!(config.targets.as_ref().unwrap().items.len(), 2);
+    }
+
+    #[test]
+    fn update_stores_screen_calibration_without_reapplying_devices() {
+        let f = fixture();
+        let mut config = two_targets(&f);
+        let a = config.targets.as_ref().unwrap().items[0].id.clone();
+
+        let calibration = crate::config::ScreenCalibration {
+            a: 0.99,
+            b: 0.01,
+            c: 0.005,
+            d: 0.0,
+            e: 1.02,
+            f: -0.01,
+            width: 1920,
+            height: 1080,
+            enabled: true,
+        };
+        let update = update_target(
+            &mut config,
+            &f.roots,
+            &a,
+            TargetChanges {
+                screen: Some(crate::config::TargetScreenConfig {
+                    calibration: calibration.clone(),
+                }),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        assert!(update.is_active);
+        assert!(!update.devices_changed);
+        assert_eq!(update.target.screen.calibration, calibration);
+        assert_eq!(
+            config.targets.as_ref().unwrap().items[0].screen.calibration,
+            calibration
+        );
+        // The other target keeps the identity default.
+        assert!(!config.targets.as_ref().unwrap().items[1]
+            .screen
+            .calibration
+            .enabled);
     }
 
     #[test]

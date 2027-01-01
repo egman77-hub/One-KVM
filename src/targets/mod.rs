@@ -190,6 +190,8 @@ async fn activate_locked(
         name: Some(active.name.clone()),
         error: None,
     });
+    // Cursor calibration is per target; install it as soon as the switch lands.
+    state.hid.set_screen_calibration(active.screen.calibration.clone());
     state.events.mark_device_info_dirty();
     for warning in &activation.warnings {
         warn!("Target {}: {}", active.name, warning);
@@ -238,6 +240,10 @@ pub async fn update_target(
 
     store_targets(state, &staged).await?;
     if update.is_active {
+        // Calibration can change without a device change; apply it immediately.
+        state
+            .hid
+            .set_screen_calibration(update.target.screen.calibration.clone());
         // Name or Wake-on-LAN changed; let clients refresh the label.
         state.events.publish(SystemEvent::TargetChanged {
             active_id: Some(id.to_string()),

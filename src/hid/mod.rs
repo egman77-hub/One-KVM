@@ -106,7 +106,7 @@ use std::time::Duration;
 use tokio::sync::RwLock;
 use tracing::{info, warn};
 
-use crate::config::{Ch9329DescriptorConfig, Ch9329DescriptorState};
+use crate::config::{Ch9329DescriptorConfig, Ch9329DescriptorState, ScreenCalibration};
 use crate::error::{AppError, Result};
 use crate::events::EventBus;
 #[cfg(unix)]
@@ -148,6 +148,9 @@ pub struct HidController {
     runtime_worker: Mutex<Option<JoinHandle<()>>>,
     backend_available: Arc<AtomicBool>,
     screen_resolution: parking_lot::RwLock<(u32, u32)>,
+    /// Per-target cursor calibration applied to absolute mouse events before
+    /// they are scaled to device units (see `ScreenCalibration`).
+    screen_calibration: parking_lot::RwLock<ScreenCalibration>,
     jiggler: Arc<parking_lot::Mutex<jiggler::JigglerState>>,
     jiggler_changed: Arc<tokio::sync::Notify>,
 }
@@ -173,6 +176,7 @@ impl HidController {
             runtime_worker: Mutex::new(None),
             backend_available: Arc::new(AtomicBool::new(false)),
             screen_resolution: parking_lot::RwLock::new((1920, 1080)),
+            screen_calibration: parking_lot::RwLock::new(ScreenCalibration::default()),
             jiggler: Arc::new(parking_lot::Mutex::new(jiggler::JigglerState::default())),
             jiggler_changed: Arc::new(tokio::sync::Notify::new()),
         }
@@ -198,6 +202,7 @@ impl HidController {
             runtime_worker: Mutex::new(None),
             backend_available: Arc::new(AtomicBool::new(false)),
             screen_resolution: parking_lot::RwLock::new((1920, 1080)),
+            screen_calibration: parking_lot::RwLock::new(ScreenCalibration::default()),
             jiggler: Arc::new(parking_lot::Mutex::new(jiggler::JigglerState::default())),
             jiggler_changed: Arc::new(tokio::sync::Notify::new()),
         }
@@ -318,6 +323,7 @@ impl HidController {
             ));
         }
 
+        let event = self.calibrated_mouse_event(event);
         self.enqueue_event(QueuedHidEvent::Mouse(event)).await
     }
 
@@ -336,6 +342,7 @@ impl HidController {
     }
 
     pub async fn send_mouse_confirmed(&self, event: MouseEvent) -> Result<()> {
+        let event = self.calibrated_mouse_event(event);
         self.send_confirmed(QueuedHidEvent::Mouse(event)).await
     }
 
@@ -410,6 +417,29 @@ impl HidController {
             let (width, height) = *self.screen_resolution.read();
             backend.set_screen_resolution(width, height);
         }
+    }
+
+    /// Install the active target's cursor calibration. Absolute (MoveAbs)
+    /// events are mapped through the affine before they leave for the backend;
+    /// disabled calibrations are the identity, so this is a no-op by default.
+    pub fn set_screen_calibration(&self, calibration: ScreenCalibration) {
+        *self.screen_calibration.write() = calibration;
+    }
+
+    pub fn screen_calibration(&self) -> ScreenCalibration {
+        self.screen_calibration.read().clone()
+    }
+
+    /// Map an absolute mouse event through the active calibration, if any.
+    fn calibrated_mouse_event(&self, event: MouseEvent) -> MouseEvent {
+        if event.event_type != MouseEventType::MoveAbs {
+            return event;
+        }
+        let calibration = self.screen_calibration.read().clone();
+        if !calibration.enabled {
+            return event;
+        }
+        apply_screen_calibration(event, &calibration)
     }
 
     pub async fn snapshot(&self) -> HidRuntimeState {
@@ -866,6 +896,22 @@ async fn process_hid_event(
     result
 }
 
+/// Apply the target's 2x3 affine to a MoveAbs event.
+///
+/// Console coordinates are normalized 0..1 and one-kvm carries them as
+/// 0..32767; the calibration maps console space onto real screen space, so the
+/// transform runs on the normalized value and is clamped back into range.
+fn apply_screen_calibration(event: MouseEvent, calibration: &ScreenCalibration) -> MouseEvent {
+    let x = f64::from(event.x.clamp(0, 32767)) / 32767.0;
+    let y = f64::from(event.y.clamp(0, 32767)) / 32767.0;
+    let (u, v) = calibration.apply(x, y);
+    MouseEvent {
+        x: (u.clamp(0.0, 1.0) * 32767.0).round() as i32,
+        y: (v.clamp(0.0, 1.0) * 32767.0).round() as i32,
+        ..event
+    }
+}
+
 async fn send_mouse_to_backend(backend: &dyn HidBackend, event: MouseEvent) -> Result<()> {
     if event.event_type != MouseEventType::Move {
         return backend.send_mouse(event).await;
@@ -1065,6 +1111,59 @@ mod queue_tests {
             Some((1280, 720))
         );
     }
+    #[test]
+    fn apply_screen_calibration_transforms_and_clamps() {
+        let cal = ScreenCalibration {
+            a: 0.5,
+            b: 0.0,
+            c: 0.25,
+            d: 0.0,
+            e: 0.5,
+            f: 0.25,
+            width: 1920,
+            height: 1080,
+            enabled: true,
+        };
+        // (0,0) maps to the (0.25, 0.25) point of the real screen.
+        let out = apply_screen_calibration(MouseEvent::move_abs(0, 0), &cal);
+        assert_eq!((out.x, out.y), (8192, 8192));
+        // Centre stays centre.
+        let out = apply_screen_calibration(MouseEvent::move_abs(16384, 16384), &cal);
+        assert!((out.x - 16384).abs() <= 1 && (out.y - 16384).abs() <= 1);
+        // Out-of-range input is clamped into 0..32767, never wrapping.
+        let out = apply_screen_calibration(MouseEvent::move_abs(99999, -500), &cal);
+        assert_eq!(out.x, (0.75 * 32767.0f64).round() as i32);
+        assert_eq!(out.y, 8192);
+    }
+
+    #[test]
+    fn calibration_is_ignored_until_enabled_and_skips_relative_moves() {
+        #[cfg(unix)]
+        let controller = HidController::new(HidBackendType::None, None);
+        #[cfg(not(unix))]
+        let controller = HidController::new(HidBackendType::None);
+
+        let mut cal = ScreenCalibration {
+            a: 0.5,
+            c: 0.25,
+            ..Default::default()
+        };
+        controller.set_screen_calibration(cal.clone());
+        // Not enabled yet: absolute events pass through untouched.
+        assert_eq!(
+            controller.calibrated_mouse_event(MouseEvent::move_abs(32767, 0)).x,
+            32767
+        );
+
+        cal.enabled = true;
+        controller.set_screen_calibration(cal);
+        let moved = controller.calibrated_mouse_event(MouseEvent::move_abs(32767, 0));
+        assert_eq!(moved.x, (0.75 * 32767.0f64).round() as i32);
+        // Relative moves are never rescaled.
+        let rel = controller.calibrated_mouse_event(MouseEvent::move_rel(40, 0));
+        assert_eq!((rel.x, rel.y), (40, 0));
+    }
+
     struct TestBackend {
         pressed: Arc<AtomicBool>,
         reset_done: Arc<tokio::sync::Notify>,

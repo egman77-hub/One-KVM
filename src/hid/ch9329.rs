@@ -32,6 +32,13 @@ const RESPONSE_TIMEOUT_MS: u64 = 500;
 
 const CH9329_MOUSE_RESOLUTION: u32 = 4096;
 
+/// Version byte reported by the WS1608 Pico "plus9329" firmware. It speaks the
+/// CH9329 packet protocol (so a stock one-kvm driver can drive it) plus a small
+/// ASCII line protocol (`r,<w>,<h>` screen geometry, `h` home). Stock CH9329
+/// chips report V3.0 (0x30) and would just NACK unknown text, so the line
+/// commands are only sent to this version.
+const PICO_PLUS9329_VERSION_RAW: u8 = 0x38;
+
 const PROBE_INTERVAL_MS: u64 = 100;
 
 const RECONNECT_DELAY_MS: u64 = 2000;
@@ -223,6 +230,13 @@ enum WorkerCommand {
     ResetState {
         mouse_only: bool,
         result_tx: Option<oneshot::Sender<Result<()>>>,
+    },
+    /// Push the real screen geometry to a Pico "plus9329" firmware over the
+    /// same serial link (`r,<w>,<h>` arms its 0..4095 absolute scaling, `h`
+    /// re-homes the cursor so its virtual position resyncs with reality).
+    ScreenGeometry {
+        width: u32,
+        height: u32,
     },
     Shutdown,
 }
@@ -835,6 +849,39 @@ impl Ch9329Backend {
         })
     }
 
+    /// True when the attached device is the WS1608 Pico "plus9329" firmware,
+    /// which understands the ASCII line commands on top of the packet protocol.
+    fn worker_is_pico_firmware(chip_info: &Arc<RwLock<Option<ChipInfo>>>) -> bool {
+        chip_info
+            .read()
+            .as_ref()
+            .is_some_and(|info| info.version_raw == PICO_PLUS9329_VERSION_RAW)
+    }
+
+    /// Send `r,<w>,<h>` (screen geometry for the firmware's 0..4095 absolute
+    /// scaling) followed by `h` (home, re-syncs the firmware's virtual cursor
+    /// with the real one, since a geometry change resets it to 0,0).
+    fn write_screen_geometry_line(
+        port: &mut dyn serialport::SerialPort,
+        width: u32,
+        height: u32,
+    ) -> Result<()> {
+        let lines = Self::screen_geometry_lines(width, height);
+        port.write_all(lines.as_bytes()).map_err(|e| {
+            Self::backend_error(
+                format!("Failed to write screen geometry to CH9329 link: {}", e),
+                "write_failed",
+            )
+        })?;
+        let _ = port.flush();
+        Ok(())
+    }
+
+    /// Wire payload for the Pico line protocol: geometry first, then home.
+    fn screen_geometry_lines(width: u32, height: u32) -> String {
+        format!("r,{},{}\nh\n", width, height)
+    }
+
     fn wait_reconnect_delay(rx: &mpsc::Receiver<WorkerCommand>) -> bool {
         let deadline = Instant::now() + Duration::from_millis(RECONNECT_DELAY_MS);
         loop {
@@ -1155,6 +1202,23 @@ impl Ch9329Backend {
                         port = new_port;
                     }
                 }
+                Ok(WorkerCommand::ScreenGeometry { width, height }) => {
+                    if Self::worker_is_pico_firmware(&chip_info) {
+                        if let Err(err) = Self::write_screen_geometry_line(
+                            port.as_mut(),
+                            width,
+                            height,
+                        ) {
+                            Self::record_runtime_error(&runtime, &err);
+                            let Some(new_port) = recover_port(port) else {
+                                break;
+                            };
+                            port = new_port;
+                        } else {
+                            runtime.set_online();
+                        }
+                    }
+                }
                 Ok(WorkerCommand::Shutdown) => break,
                 Err(mpsc::RecvTimeoutError::Timeout) => {
                     match Self::query_chip_info_on_port(port.as_mut(), address) {
@@ -1235,6 +1299,11 @@ impl HidBackend for Ch9329Backend {
                 *self.worker_tx.lock() = Some(tx);
                 *self.worker_handle.lock() = Some(handle);
                 self.runtime.set_online();
+                // Resolution may have been set before the worker existed.
+                let (width, height) = *self.screen_resolution.read();
+                if width > 0 && height > 0 {
+                    let _ = self.enqueue_command(WorkerCommand::ScreenGeometry { width, height });
+                }
                 Ok(())
             }
             Ok(Err(err)) => {
@@ -1471,7 +1540,21 @@ impl HidBackend for Ch9329Backend {
     }
 
     fn set_screen_resolution(&self, width: u32, height: u32) {
-        *self.screen_resolution.write() = (width, height);
+        let changed = {
+            let mut resolution = self.screen_resolution.write();
+            let changed = *resolution != (width, height);
+            *resolution = (width, height);
+            changed
+        };
+        // A Pico "plus9329" firmware needs the real geometry to scale its
+        // 0..4095 absolute coordinates; the worker drops this for stock chips.
+        if changed
+            && width > 0
+            && height > 0
+            && self.worker_tx.lock().is_some()
+        {
+            let _ = self.enqueue_command(WorkerCommand::ScreenGeometry { width, height });
+        }
         self.runtime.notify();
     }
 }
@@ -1697,6 +1780,34 @@ mod tests {
         .unwrap();
 
         assert_eq!(value, "One-KVM");
+    }
+
+    #[test]
+    fn test_screen_geometry_lines() {
+        assert_eq!(
+            Ch9329Backend::screen_geometry_lines(1920, 1080),
+            "r,1920,1080\nh\n"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_screen_resolution_change_enqueues_geometry_once() {
+        let backend = Ch9329Backend::new("/dev/null").unwrap();
+        let (worker_tx, worker_rx) = mpsc::channel();
+        *backend.worker_tx.lock() = Some(worker_tx);
+
+        backend.set_screen_resolution(2560, 1440);
+        backend.set_screen_resolution(2560, 1440); // unchanged: must not resend
+        backend.set_screen_resolution(0, 0); // unknown: must not be pushed
+
+        let geometries: Vec<(u32, u32)> = worker_rx
+            .try_iter()
+            .filter_map(|command| match command {
+                WorkerCommand::ScreenGeometry { width, height } => Some((width, height)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(geometries, vec![(2560, 1440)]);
     }
 
     #[test]

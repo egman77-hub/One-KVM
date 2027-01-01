@@ -259,6 +259,29 @@ export interface TargetHidConfig {
 	usb_functions: TargetUsbFunctions;
 }
 
+/**
+ * 2x3 affine mapping normalized console coordinates (0..1) onto normalized
+ * real-screen coordinates: u = a*x + b*y + c, v = d*x + e*y + f.
+ */
+export interface ScreenCalibration {
+	a: number;
+	b: number;
+	c: number;
+	d: number;
+	e: number;
+	f: number;
+	/** Real screen resolution this calibration was fitted against. */
+	width: number;
+	height: number;
+	/** True once the manual/agent wizard completed. */
+	enabled: boolean;
+}
+
+/** Per-target screen geometry and cursor calibration. */
+export interface TargetScreenConfig {
+	calibration: ScreenCalibration;
+}
+
 export interface TargetAudioConfig {
 	enabled: boolean;
 	device: string;
@@ -308,6 +331,8 @@ export interface TargetConfig {
 	wol: TargetWolConfig;
 	/** Power control (ATX relays or GPIO) wired to this target. */
 	atx: TargetAtxConfig;
+	/** Screen geometry / cursor calibration (UI screen group). */
+	screen: TargetScreenConfig;
 }
 
 export interface TargetsConfig {
@@ -592,6 +617,8 @@ export interface TargetRequest {
 	audio?: TargetAudioConfig;
 	wol?: TargetWolConfig;
 	atx?: TargetAtxConfig;
+	/** Screen geometry / cursor calibration (UI screen tab). */
+	screen?: TargetScreenConfig;
 }
 
 export interface TargetView {

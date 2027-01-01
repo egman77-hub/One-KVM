@@ -9,8 +9,8 @@ use std::sync::Arc;
 use typeshare::typeshare;
 
 use crate::config::{
-    TargetAtxConfig, TargetAudioConfig, TargetConfig, TargetHidConfig, TargetWolConfig,
-    VideoConfig,
+    TargetAtxConfig, TargetAudioConfig, TargetConfig, TargetHidConfig, TargetScreenConfig,
+    TargetWolConfig, VideoConfig,
 };
 use crate::error::Result;
 use crate::state::AppState;
@@ -63,6 +63,8 @@ pub struct TargetRequest {
     pub audio: Option<TargetAudioConfig>,
     pub wol: Option<TargetWolConfig>,
     pub atx: Option<TargetAtxConfig>,
+    /// Screen geometry / cursor calibration (UI screen tab).
+    pub screen: Option<TargetScreenConfig>,
 }
 
 impl From<TargetRequest> for TargetChanges {
@@ -74,6 +76,7 @@ impl From<TargetRequest> for TargetChanges {
             audio: req.audio,
             wol: req.wol,
             atx: req.atx,
+            screen: req.screen,
         }
     }
 }
