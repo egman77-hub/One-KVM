@@ -36,6 +36,30 @@ export default {
       title: 'About-page fork entry (this page)',
       detail: '/fork-info static route + entry button on the About page showing fork version, upstream baseline and the change list.',
     },
+    crop_borders: {
+      title: 'Console trims capture black borders',
+      detail: 'When the capture device centres the real picture inside a fixed frame (e.g. 1440x900 content inside 1920x1080), the console detects the picture box and fits it to the viewport instead of showing wide black bands. With a configured screen resolution that differs in aspect the crop is exact; otherwise the box is detected live. Per computer, can be turned off.',
+    },
+    screen_group: {
+      title: 'Per-computer Screen settings group + pointer calibration',
+      detail: 'New "Screen" tab on each computer (width/height, border trim, console cursor, calibration state). A four-corner calibration wizard fits a per-target affine (ScreenCalibration a..f, applied to absolute move_abs only) so clicks map exactly onto the real screen; degenerate or axis-swapped fits are rejected with a notice. The Pico plus9329 is now told the configured screen resolution via r,<w>,<h> + h instead of the capture resolution.',
+    },
+    console_cursor: {
+      title: 'Console cursor: global + per-computer switches',
+      detail: 'In relative mouse mode the pointer the console draws is only a local accumulation and drifts from the real cursor in the video; it can be hidden to keep only the video cursor. The HID menu holds the global switch, the computer Screen tab the per-computer one (both must be on), with a hint when this computer has turned it off.',
+    },
+    session_keepalive: {
+      title: 'Session expiry returns to login + sliding renewal + configurable timeout',
+      detail: 'When a session ends the WebSockets close with 4401 and any 401 auth failure clears the login state and redirects to /login?redirect=... (no more frozen video with dead clicks). The session deadline now slides on activity (authenticated requests, subscriptions, HID input) so an open console stays connected, and the timeout is configurable under Session Policy (1 minute - 30 days).',
+    },
+    pico_line: {
+      title: 'Pico plus9329 text line protocol (r/w/h/v)',
+      detail: 'For firmware reporting V3.8, extra ASCII line commands go over the CH9329 serial port: r,<w>,<h> sets screen geometry, h homes the cursor, v probes the line-protocol version (not sent to stock chips or older firmware).',
+    },
+    mac_keys: {
+      title: 'macOS external keyboard ScrollLock/Pause/PrintScreen mapping',
+      detail: 'macOS reports those three keys of an external PC keyboard as F13/F14/F15, so KVM channel hotkeys did nothing from the physical keyboard (the virtual keyboard worked). The physical-key path only now maps F13/F14/F15 back to PrintScreen/ScrollLock/Pause.',
+    },
   },
   pxe: {
     proxy: 'An existing DHCP server must assign addresses. If a PC gets no address, check that the router and client share a broadcast domain.',

@@ -26,6 +26,12 @@ const changes = computed(() => [
   { key: 'scrolllock', files: 'src/mcp/keyboard.rs' },
   { key: 'descriptor_gate', files: 'src/hid/mod.rs (ch9329_backend 放行 Split)' },
   { key: 'udc_check', files: 'src/web/handlers/config/usb_update.rs' },
+  { key: 'console_cursor', files: 'web: ConsoleView/HidConfigPopover/TargetComputerSettings/i18n; src/config/schema/targets.rs (show_cursor)' },
+  { key: 'crop_borders', files: 'web: composables/useVideoContentBox.ts, useVideoScaling.ts, ConsoleView.vue (crop_borders)' },
+  { key: 'screen_group', files: 'src/config/schema/targets.rs (TargetScreenConfig/ScreenCalibration), src/hid/{mod.rs,ch9329.rs}, src/targets/{mod.rs,plan.rs}, src/state.rs, web: TargetComputerSettings.vue, ConsoleView.vue' },
+  { key: 'pico_line', files: 'src/hid/ch9329.rs (r,<w>,<h> / h / v probe)' },
+  { key: 'mac_keys', files: 'web: ConsoleView.vue normalizeKeyboardCode' },
+  { key: 'session_keepalive', files: 'src/auth/{session.rs,middleware.rs,mod.rs}, src/web/ws.rs, src/hid/websocket.rs, src/web/handlers/config/types.rs, web: lib/sessionExpired.ts, api/request.ts, composables/useWebSocket.ts, useHidWebSocket.ts, AccountSettings.vue' },
   { key: 'fork_info', files: 'web/src/views/ForkInfoView.vue + 路由 + 关于页入口' },
 ])
 </script>
