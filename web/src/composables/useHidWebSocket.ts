@@ -12,6 +12,7 @@ import {
   RESP_RETRY_AFTER_RESET,
 } from '@/types/hid'
 import { buildWsUrl, WS_RECONNECT_DELAY } from '@/types/websocket'
+import { handleSessionExpired, SESSION_CLOSED_CODE } from '@/lib/sessionExpired'
 
 export type { HidKeyboardEvent, HidMouseEvent, HidConsumerEvent }
 
@@ -89,7 +90,7 @@ function connect(): Promise<boolean> {
         }
       }
 
-      socket.onclose = () => {
+      socket.onclose = (event) => {
         if (wsInstance !== socket) return
         wsInstance = null
         resolve(false)
@@ -97,6 +98,13 @@ function connect(): Promise<boolean> {
         connected.value = false
         connectionResolved = false
         connectionPromise = null
+
+        // Session ended under us: stop retrying and let the app send the user
+        // back to the login page.
+        if (event?.code === SESSION_CLOSED_CODE) {
+          handleSessionExpired(event.reason)
+          return
+        }
 
         // Don't auto-reconnect if HID is unavailable
         if (hidUnavailable.value) {

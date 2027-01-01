@@ -53,6 +53,10 @@ pub async fn auth_middleware(
 
     if let Some(session_id) = session_id {
         if let Ok(Some(session)) = state.sessions.get(&session_id).await {
+            // Sliding session: authenticated traffic keeps the deadline moving
+            // forward (see SessionStore::touch), so a console in use never
+            // dies mid-operation while an abandoned one still expires.
+            state.sessions.touch(&session_id).await;
             request.extensions_mut().insert(session);
             return Ok(next.run(request).await);
         }

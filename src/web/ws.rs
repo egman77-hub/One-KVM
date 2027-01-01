@@ -1,6 +1,6 @@
 use axum::{
     extract::{
-        ws::{Message, WebSocket, WebSocketUpgrade},
+        ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade},
         State,
     },
     response::Response,
@@ -179,6 +179,8 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, auth: crate::aut
             msg = receiver.next() => {
                 match msg {
                     Some(Ok(Message::Text(text))) => {
+                        // Client traffic counts as activity for the sliding session.
+                        state.sessions.touch(&auth.id).await;
                         let had_stream_state = normalize_topics(&subscribed_topics)
                             .iter()
                             .any(|topic| is_stream_state_topic(topic));
@@ -254,6 +256,19 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, auth: crate::aut
     }
 
     drop(event_tasks);
+
+    // Tell the client why the socket went away when the session ended under
+    // it (expired, logged out, single-session login elsewhere). Otherwise the
+    // browser only sees an abrupt close and retries forever over a frozen
+    // console.
+    if auth.is_expired() {
+        let frame = CloseFrame {
+            code: crate::auth::WS_CLOSE_SESSION_ENDED,
+            reason: crate::auth::WS_CLOSE_SESSION_ENDED_REASON.into(),
+        };
+        let _ = sender.send(Message::Close(Some(frame))).await;
+        info!("WebSocket closed: session ended");
+    }
 
     info!("WebSocket handler exiting");
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, Loader2, Save } from 'lucide-vue-next'
 import { authApi, type AuthConfig } from '@/api'
@@ -32,6 +32,15 @@ const authConfig = ref<AuthConfig>({
   single_user_allow_multiple_sessions: false,
 })
 const authConfigLoading = ref(false)
+
+/** Session idle timeout edited in hours; stored in seconds. */
+const sessionTimeoutHours = computed({
+  get: () => Math.round(authConfig.value.session_timeout_secs / 36) / 100,
+  set: (value: number) => {
+    const hours = Number.isFinite(value) ? value : 24
+    authConfig.value.session_timeout_secs = Math.min(720, Math.max(1, Math.round(hours))) * 3600
+  },
+})
 
 async function changeUsername() {
   usernameError.value = ''
@@ -112,6 +121,7 @@ async function saveAuthConfig() {
   try {
     authConfig.value = await configStore.updateAuth({
       single_user_allow_multiple_sessions: authConfig.value.single_user_allow_multiple_sessions,
+      session_timeout_secs: authConfig.value.session_timeout_secs,
     })
   } catch {
   } finally {
@@ -241,6 +251,23 @@ watch(
       </div></CardHeader
     >
     <CardContent class="space-y-4">
+      <div class="settings-field space-y-2">
+        <Label :for="`account-session-timeout`">{{ t('settings.sessionTimeout') }}</Label>
+        <div class="flex items-center gap-2">
+          <Input
+            id="account-session-timeout"
+            v-model.number="sessionTimeoutHours"
+            type="number"
+            min="1"
+            max="720"
+            step="1"
+            class="max-w-28"
+            :disabled="authConfigLoading"
+          />
+          <span class="text-sm text-muted-foreground">{{ t('settings.sessionTimeoutUnit') }}</span>
+        </div>
+        <p class="text-xs text-muted-foreground">{{ t('settings.sessionTimeoutHint') }}</p>
+      </div>
       <div class="settings-toggle flex items-start justify-between gap-4">
         <Label>{{ t('settings.allowMultipleSessions') }}</Label>
         <Switch

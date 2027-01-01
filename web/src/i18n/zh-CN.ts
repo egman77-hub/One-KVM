@@ -336,6 +336,7 @@ export default {
     passwordMismatch: '两次输入的密码不一致',
     passwordTooShort: '密码至少需要4个字符',
     sessionExpired: '会话已过期',
+    sessionExpiredDesc: '登录状态已失效，请重新登录。',
     loggedInElsewhere: '已在别处登录',
     forgotPassword: '忘记密码',
     forgotPasswordHint:
@@ -1054,6 +1055,9 @@ export default {
     authSettings: '会话策略',
     authSettingsDesc: '配置单用户登录与并发会话规则',
     allowMultipleSessions: '允许多个 Web 会话并存',
+    sessionTimeout: '会话超时',
+    sessionTimeoutUnit: '小时',
+    sessionTimeoutHint: '闲置超过这个时长会自动退出登录（1 分钟至 30 天）。使用中会自动延长，所以一直操作控制台不会掉线；失效时会自动回到登录页并提示。',
     username: '用户名',
     password: '密码',
     msdDir: 'MSD 目录',

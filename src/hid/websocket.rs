@@ -2,7 +2,7 @@
 
 use axum::{
     extract::{
-        ws::{Message, WebSocket, WebSocketUpgrade},
+        ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade},
         State,
     },
     response::Response,
@@ -31,17 +31,27 @@ pub async fn ws_hid_handler(
 ) -> Response {
     ws.on_upgrade(move |mut socket| async move {
         let input = HidInputSession::default();
-        auth.run_until_ended(handle_hid_socket(&mut socket, &state, &input))
+        auth.run_until_ended(handle_hid_socket(&mut socket, &state, &input, &auth.id))
             .await;
         if let Err(e) = input.close(state.hid.as_ref()).await {
             warn!("Failed to release owned HID on WebSocket disconnect: {e}");
+        }
+        if auth.is_expired() {
+            // Same signal as the event socket: the session ended, so the
+            // console can send the user to the login page instead of letting
+            // clicks silently do nothing.
+            let frame = CloseFrame {
+                code: crate::auth::WS_CLOSE_SESSION_ENDED,
+                reason: crate::auth::WS_CLOSE_SESSION_ENDED_REASON.into(),
+            };
+            let _ = socket.send(Message::Close(Some(frame))).await;
         }
         let _ = socket.close().await;
         info!("WebSocket HID connection ended");
     })
 }
 
-async fn handle_hid_socket(socket: &mut WebSocket, state: &AppState, input: &HidInputSession) {
+async fn handle_hid_socket(socket: &mut WebSocket, state: &AppState, input: &HidInputSession, auth_id: &str) {
     let log_throttler = LogThrottler::with_secs(5);
 
     info!("WebSocket HID connection established (binary protocol)");
@@ -65,6 +75,8 @@ async fn handle_hid_socket(socket: &mut WebSocket, state: &AppState, input: &Hid
     while let Some(msg) = socket.next().await {
         match msg {
             Ok(Message::Binary(data)) => {
+                // Typing and clicking keep the session alive too.
+                state.sessions.touch(&auth_id).await;
                 let hid_available = state.hid.is_available().await;
                 if !hid_available {
                     if log_throttler.should_log("hid_unavailable") {

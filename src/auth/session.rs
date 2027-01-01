@@ -1,4 +1,3 @@
-use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
 use time::{Duration, OffsetDateTime};
@@ -9,28 +8,43 @@ use uuid::Uuid;
 
 use crate::error::Result;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone)]
 pub struct Session {
     pub id: String,
     pub user_id: String,
-    #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
-    #[serde(with = "time::serde::rfc3339")]
-    pub expires_at: OffsetDateTime,
+    /// Deadline in unix seconds, shared across clones: sliding renewal on
+    /// activity must reach every WebSocket that holds a copy of this session.
+    expires_at: Arc<AtomicI64>,
     pub data: Option<serde_json::Value>,
-    #[serde(skip)]
     cancelled: CancellationToken,
 }
 
 impl Session {
+    pub fn expires_at(&self) -> OffsetDateTime {
+        OffsetDateTime::from_unix_timestamp_nanos(self.expires_at.load(Ordering::Relaxed) as i128)
+            .unwrap_or(OffsetDateTime::UNIX_EPOCH)
+    }
+
+    pub fn set_expires_at(&self, at: OffsetDateTime) {
+        self.expires_at.store(at.unix_timestamp_nanos() as i64, Ordering::Relaxed);
+    }
+
+    /// Slide the deadline to `now + ttl` (called on authenticated activity).
+    pub fn touch(&self, ttl_secs: i64) {
+        self.set_expires_at(OffsetDateTime::now_utc() + Duration::seconds(ttl_secs.max(1)));
+    }
+
     /// Ends at the same deadline as HTTP authentication, or immediately on revocation.
     pub async fn ended(&self) {
-        let remaining = (self.expires_at - OffsetDateTime::now_utc()).unsigned_abs();
-        if self.is_expired() { return; }
-        tokio::select! {
-            biased;
-            _ = self.cancelled.cancelled() => {},
-            _ = tokio::time::sleep(remaining) => {},
+        loop {
+            if self.is_expired() { return; }
+            let remaining = (self.expires_at() - OffsetDateTime::now_utc()).unsigned_abs();
+            tokio::select! {
+                biased;
+                _ = self.cancelled.cancelled() => return,
+                _ = tokio::time::sleep(remaining) => {}
+            }
         }
     }
 
@@ -43,7 +57,7 @@ impl Session {
     }
 
     pub fn is_expired(&self) -> bool {
-        OffsetDateTime::now_utc() >= self.expires_at || self.cancelled.is_cancelled()
+        OffsetDateTime::now_utc() >= self.expires_at() || self.cancelled.is_cancelled()
     }
 }
 
@@ -88,7 +102,10 @@ impl SessionStore {
         let session = Session {
             id: Uuid::new_v4().to_string(), user_id: user_id.to_string(),
             created_at: now,
-            expires_at: now + Duration::seconds(self.default_ttl.load(Ordering::Relaxed)),
+            expires_at: Arc::new(AtomicI64::new(
+                (now + Duration::seconds(self.default_ttl.load(Ordering::Relaxed)))
+                    .unix_timestamp_nanos() as i64,
+            )),
             data: None, cancelled: CancellationToken::new(),
         };
         guard.insert(session.id.clone(), session.clone());
@@ -98,6 +115,18 @@ impl SessionStore {
 
     pub async fn get(&self, id: &str) -> Result<Option<Session>> {
         Ok(self.inner.read().await.get(id).filter(|s| !s.is_expired()).cloned())
+    }
+
+    /// Sliding renewal: authenticated activity pushes the deadline out to
+    /// `now + ttl`, so a console that is actually in use stays connected while
+    /// an abandoned one still expires after the configured timeout.
+    pub async fn touch(&self, id: &str) {
+        let guard = self.inner.read().await;
+        if let Some(session) = guard.get(id) {
+            if !session.is_expired() {
+                session.touch(self.default_ttl.load(Ordering::Relaxed));
+            }
+        }
     }
 
     pub async fn delete(&self, id: &str) -> Result<()> {
@@ -140,7 +169,7 @@ impl SessionStore {
             let next = {
                 let mut guard = self.inner.write().await;
                 Self::prune(&mut guard);
-                guard.values().map(|s| s.expires_at).min()
+                guard.values().map(|s| s.expires_at()).min()
             };
             match next {
                 Some(deadline) => {
@@ -217,7 +246,8 @@ mod lifecycle_tests {
     async fn expiration_ends_connections_and_reclaims_unvisited_sessions() {
         let store = SessionStore::new(60);
         let session = store.create("user").await.unwrap();
-        store.inner.write().await.get_mut(&session.id).unwrap().expires_at = OffsetDateTime::now_utc() + Duration::milliseconds(20);
+        store.inner.write().await.get_mut(&session.id).unwrap()
+            .set_expires_at(OffsetDateTime::now_utc() + Duration::milliseconds(20));
         let session = store.get(&session.id).await.unwrap().unwrap();
         let task_store = store.clone();
         let task = tokio::spawn(async move { task_store.reap().await });
@@ -237,10 +267,32 @@ mod lifecycle_tests {
         assert!(redfish.get(&old.id).await.unwrap().is_none());
         web.set_ttl(120);
         let new = web.create("user").await.unwrap();
-        assert_eq!((new.expires_at-new.created_at).whole_seconds(),120);
-        assert_eq!((old.expires_at-old.created_at).whole_seconds(),60);
+        assert_eq!((new.expires_at()-new.created_at).whole_seconds(),120);
+        assert_eq!((old.expires_at()-old.created_at).whole_seconds(),60);
         web.delete_all().await.unwrap();
         assert!(!rf.is_expired());
+    }
+
+    #[tokio::test]
+    async fn activity_slides_the_deadline_for_every_holder() {
+        let store = SessionStore::new(60);
+        let session = store.create("user").await.unwrap();
+        // Two minutes short of expiry, as if the session had been idle.
+        let nearly_due = OffsetDateTime::now_utc() + Duration::seconds(5);
+        store.inner.write().await.get_mut(&session.id).unwrap()
+            .set_expires_at(nearly_due);
+        assert_eq!(session.expires_at(), nearly_due);
+
+        // Authenticated traffic touches the store; the socket's clone sees it.
+        store.touch(&session.id).await;
+        let slid = session.expires_at();
+        assert!(slid > nearly_due + Duration::seconds(30));
+        assert!(slid <= OffsetDateTime::now_utc() + Duration::seconds(61));
+
+        // A revoked session is never revived by a late touch.
+        store.delete(&session.id).await.unwrap();
+        store.touch(&session.id).await;
+        assert!(session.is_expired());
     }
 
     #[tokio::test]

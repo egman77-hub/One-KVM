@@ -24,12 +24,18 @@ pub struct WatchdogConfigResponse {
 #[derive(Debug, Deserialize)]
 pub struct AuthConfigUpdate {
     pub single_user_allow_multiple_sessions: Option<bool>,
+    /// Idle timeout before a login session expires (sliding: activity pushes
+    /// the deadline forward). Clamped to 1 minute .. 30 days.
+    pub session_timeout_secs: Option<u32>,
 }
 
 impl AuthConfigUpdate {
     pub fn apply_to(&self, config: &mut AuthConfig) {
         if let Some(allow_multiple) = self.single_user_allow_multiple_sessions {
             config.single_user_allow_multiple_sessions = allow_multiple;
+        }
+        if let Some(timeout) = self.session_timeout_secs {
+            config.session_timeout_secs = timeout.clamp(60, 30 * 24 * 3600);
         }
     }
 }

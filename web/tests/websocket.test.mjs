@@ -26,6 +26,9 @@ function harness(module = 'useWebSocket') {
     clearTimeout: id => timers.delete(id),
     require: name => name === 'vue' ? { ref: value => ({ value }) } : {
       buildWsUrl: path => path, WS_RECONNECT_DELAY: 1000, RESP_OK: 0,
+      SESSION_CLOSED_CODE: 4401, handleSessionExpired: () => {},
+      authApi: { check: async () => ({ authenticated: true }) },
+      ApiError: class ApiError extends Error { constructor(status) { super(); this.status = status } },
     },
   }
   context.window = { ...context, addEventListener() {} }

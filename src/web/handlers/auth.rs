@@ -85,12 +85,12 @@ async fn create_authenticated_session(
     state.remember_revoked_sessions(revoked_ids).await;
 
     // Set session cookie
-    let cookie = Cookie::build((SESSION_COOKIE, session.id))
+    let cookie = Cookie::build((SESSION_COOKIE, session.id.clone()))
         .path("/")
         .http_only(true)
         .same_site(SameSite::Lax)
         .max_age(time::Duration::seconds(
-            (session.expires_at - session.created_at).whole_seconds(),
+            (session.expires_at() - session.created_at).whole_seconds(),
         ))
         .build();
 

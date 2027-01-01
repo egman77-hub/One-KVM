@@ -425,6 +425,8 @@ export interface AudioConfigUpdate {
 
 export interface AuthConfigUpdate {
 	single_user_allow_multiple_sessions?: boolean;
+	/** Idle timeout before a login session expires (sliding); 60s..30 days. */
+	session_timeout_secs?: number;
 }
 
 export interface Ch9329DescriptorConfigUpdate {

@@ -66,6 +66,17 @@ function isAuthenticationIssue(status: number, message: string): boolean {
   )
 }
 
+let sessionExpiredHandler: (() => void) | null = null
+
+/**
+ * Registered once from main.ts: any API response that says the session is
+ * gone (expired, revoked, logged in elsewhere) sends the user back to login
+ * instead of leaving a half-working page behind.
+ */
+export function setSessionExpiredHandler(handler: () => void) {
+  sessionExpiredHandler = handler
+}
+
 const msdErrorKeys: Record<string, string> = {
   MSD_UNAVAILABLE: 'msd.errors.unavailable',
   MSD_OPERATION_IN_PROGRESS: 'msd.errors.operationInProgress',
@@ -203,6 +214,7 @@ export async function request<T>(
     // Handle HTTP errors (in case backend returns non-2xx)
     if (!response.ok) {
       const { message, code } = getErrorDetails(data, `HTTP ${response.status}`)
+      if (isAuthenticationIssue(response.status, message)) sessionExpiredHandler?.()
       if (toastOnError && shouldShowToast(toastKey) && !isAuthenticationIssue(response.status, message)) {
         toast.error(errorTitle, {
           description: message,
@@ -280,6 +292,7 @@ export function uploadRequest<T>(
 
       const { message, code } = getErrorDetails(data, data === null && xhr.status >= 200 && xhr.status < 300 ? t('api.parseResponseFailed') : backendFailed ? t('api.operationFailedDesc') : `HTTP ${xhr.status}`)
       const error = new ApiError(xhr.status, message, code)
+      if (isAuthenticationIssue(xhr.status, message)) sessionExpiredHandler?.()
       if (
         config.toastOnError !== false
         && shouldShowToast(getToastKey(endpoint, config))

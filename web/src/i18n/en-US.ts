@@ -336,6 +336,7 @@ export default {
     passwordMismatch: 'Passwords do not match',
     passwordTooShort: 'Password must be at least 4 characters',
     sessionExpired: 'Session expired',
+    sessionExpiredDesc: 'Your login has expired. Please sign in again.',
     loggedInElsewhere: 'Logged in elsewhere',
     forgotPassword: 'Forgot password',
     forgotPasswordHint:
@@ -1055,6 +1056,9 @@ export default {
     authSettings: 'Session Policy',
     authSettingsDesc: 'Configure single-user login and concurrent session behavior',
     allowMultipleSessions: 'Allow concurrent web sessions',
+    sessionTimeout: 'Session timeout',
+    sessionTimeoutUnit: 'hours',
+    sessionTimeoutHint: 'Idle time before the login expires (1 minute to 30 days). Activity extends it, so an active console stays connected; when it does expire the page returns to the login screen with a notice.',
     username: 'Username',
     password: 'Password',
     msdDir: 'MSD directory',

@@ -1,6 +1,9 @@
 
 import { ref } from 'vue'
 import { buildWsUrl, WS_RECONNECT_DELAY } from '@/types/websocket'
+import { authApi } from '@/api'
+import { ApiError } from '@/api/request'
+import { handleSessionExpired, SESSION_CLOSED_CODE } from '@/lib/sessionExpired'
 
 export interface WsEvent {
   event: string
@@ -84,14 +87,25 @@ function connect() {
       }
     }
 
-    socket.onclose = () => {
+    socket.onclose = (event) => {
       if (wsInstance !== socket) return
       wsInstance = null
       connected.value = false
+
+      // The controller tells us when the session ended under us; retrying
+      // would only leave a frozen console on screen.
+      if (event?.code === SESSION_CLOSED_CODE) {
+        handleSessionExpired(event.reason)
+        return
+      }
+
       networkError.value = true
 
       // Auto-reconnect with infinite retry
       reconnectAttempts.value++
+      // An expired cookie makes the WebSocket handshake fail exactly like a
+      // network error, so ask the server after a couple of failures.
+      if (reconnectAttempts.value === 2) void probeSession()
       reconnectTimeout = setTimeout(connect, WS_RECONNECT_DELAY)
     }
 
@@ -102,6 +116,20 @@ function connect() {
     }
   } catch (err) {
     console.error('[WebSocket] Failed to create connection:', err)
+  }
+}
+
+/**
+ * After a failed reconnect, check whether the session is still valid: an
+ * expired cookie makes the handshake fail like any network error, and the user
+ * deserves to land on the login page instead of a frozen console.
+ */
+async function probeSession() {
+  try {
+    const result = await authApi.check()
+    if (!result.authenticated) handleSessionExpired()
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) handleSessionExpired()
   }
 }
 

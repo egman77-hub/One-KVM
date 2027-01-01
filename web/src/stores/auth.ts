@@ -91,6 +91,12 @@ export const useAuthStore = defineStore('auth', () => {
     return result?.next === 'authenticated'
   }
 
+  /** Drop local auth state when the controller ended the session. */
+  function clearSession() {
+    isAuthenticated.value = false
+    user.value = null
+  }
+
   function cancelPendingLogin() {
     pendingUsername = null
     error.value = null
@@ -139,6 +145,7 @@ export const useAuthStore = defineStore('auth', () => {
     beginLogin,
     completeTotpLogin,
     cancelPendingLogin,
+    clearSession,
     login,
     logout,
     setup,
