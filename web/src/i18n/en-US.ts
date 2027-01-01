@@ -515,6 +515,8 @@ export default {
     screenHint: 'Resolution the controlled computer outputs (e.g. 1440x900). Used to trim the capture borders and recorded with the pointer calibration.',
     cropBorders: 'Trim capture black borders',
     cropBordersHint: 'Fit the real picture to the viewport instead of the padded capture frame. A screen resolution with a different aspect than the capture gives an exact crop; otherwise the picture box is detected from the live video.',
+    hideCursor: 'Hide the console cursor',
+    hideCursorHint: 'In relative mouse mode the console cursor is only a local estimate and drifts away from the real pointer visible in the video. Hide it to keep only the video pointer.',
     calibration: 'Pointer calibration',
     calibrated: 'Calibrated',
     notCalibrated: 'Not calibrated',

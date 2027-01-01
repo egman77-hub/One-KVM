@@ -283,7 +283,17 @@ let lastMouseMoveSendTime = 0
 let pendingMouseMove: { type: 'move' | 'move_abs'; x: number; y: number } | null = null
 let accumulatedDelta = { x: 0, y: 0 }
 
-const cursorVisible = ref(localStorage.getItem('hidShowCursor') !== 'false')
+/** Browser-level toggle from the HID popover ("show cursor"). */
+const browserCursorVisible = ref(localStorage.getItem('hidShowCursor') !== 'false')
+/** Per-computer switch on the Screen tab: hide the console cursor overlay. */
+const consoleCursorHidden = computed(() => targetsStore.active?.target.screen?.hideCursor === true)
+/**
+ * The console draws its own crosshair at the locally accumulated pointer
+ * position. In relative mouse mode that position drifts away from the real
+ * cursor visible in the video, so the Screen tab can turn the overlay off and
+ * leave the video cursor as the only pointer.
+ */
+const cursorVisible = computed(() => browserCursorVisible.value && !consoleCursorHidden.value)
 let interactionListenersBound = false
 const isConsoleActive = ref(false)
 
@@ -2647,6 +2657,7 @@ async function finishCalibration() {
     await targetsApi.update(targetId, {
       screen: {
         cropBorders: storedScreen?.cropBorders ?? true,
+        hideCursor: storedScreen?.hideCursor ?? false,
         calibration: {
           a: inverse[0]!,
           b: inverse[1]!,
@@ -3266,11 +3277,17 @@ watch(
 
 function handleCursorVisibilityChange(e: Event) {
   const customEvent = e as CustomEvent<{ visible: boolean }>
-  cursorVisible.value = customEvent.detail.visible
+  browserCursorVisible.value = customEvent.detail.visible
   if (!cursorVisible.value) {
     localCrosshairPos.value = null
   }
 }
+
+// The per-computer switch can hide the overlay while the browser toggle stays
+// on; drop the stale crosshair position in that case too.
+watch(cursorVisible, (visible) => {
+  if (!visible) localCrosshairPos.value = null
+})
 
 function clampMouseMoveSendIntervalMs(ms: number): number {
   if (!Number.isFinite(ms)) return DEFAULT_MOUSE_MOVE_SEND_INTERVAL_MS

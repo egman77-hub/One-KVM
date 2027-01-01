@@ -95,7 +95,7 @@ const tabTriggerClass = 'h-8 gap-1.5 rounded-md border-0 bg-transparent text-mut
 const audio = reactive({ enabled: false, device: AUTO, quality: 'balanced' })
 const wol = reactive({ mac: '', iface: '' })
 const atx = ref<AtxFormValue>(emptyAtx())
-const screen = reactive({ width: 0, height: 0, cropBorders: true })
+const screen = reactive({ width: 0, height: 0, cropBorders: true, hideCursor: false })
 const calibration = computed(() => item.value?.target.screen?.calibration)
 const calibrated = computed(() => !!calibration.value?.enabled)
 
@@ -213,6 +213,7 @@ function syncForm() {
     screen.width = target.screen.calibration.width
     screen.height = target.screen.calibration.height
     screen.cropBorders = target.screen.cropBorders
+    screen.hideCursor = target.screen.hideCursor
     baseline.screen = draft.value.screen
   }
 }
@@ -383,6 +384,7 @@ function screenConfig(): TargetScreenConfig {
   }
   return {
     cropBorders: screen.cropBorders,
+    hideCursor: screen.hideCursor,
     calibration: { ...(calibration.value ?? IDENTITY_CALIBRATION), ...size },
   }
 }
@@ -616,6 +618,14 @@ async function wake() {
               <p class="text-xs text-muted-foreground">{{ t('targets.cropBordersHint') }}</p>
             </div>
             <Switch :id="`target-${targetId}-crop-borders`" v-model="screen.cropBorders" />
+          </div>
+          <Separator />
+          <div class="flex items-start justify-between gap-4">
+            <div class="space-y-1">
+              <Label :for="`target-${targetId}-hide-cursor`">{{ t('targets.hideCursor') }}</Label>
+              <p class="text-xs text-muted-foreground">{{ t('targets.hideCursorHint') }}</p>
+            </div>
+            <Switch :id="`target-${targetId}-hide-cursor`" v-model="screen.hideCursor" />
           </div>
           <Separator />
           <div class="space-y-2">

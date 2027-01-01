@@ -203,11 +203,16 @@ pub struct TargetScreenConfig {
     /// 1440x900 centred). The console fits the detected content box to the
     /// viewport instead of the padded capture frame.
     pub crop_borders: bool,
+    /// Hide the console's own pointer overlay / crosshair. In relative mouse
+    /// mode that overlay is only a local accumulation, so it drifts away from
+    /// the real cursor drawn in the video; hiding it leaves the video cursor
+    /// as the single source of truth.
+    pub hide_cursor: bool,
 }
 
 impl Default for TargetScreenConfig {
     fn default() -> Self {
-        Self { calibration: ScreenCalibration::default(), crop_borders: true }
+        Self { calibration: ScreenCalibration::default(), crop_borders: true, hide_cursor: false }
     }
 }
 

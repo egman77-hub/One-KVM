@@ -515,6 +515,8 @@ export default {
     screenHint: '被控计算机输出的分辨率（如 1440x900）。用于裁掉采集黑边，并随鼠标标定一起记录。',
     cropBorders: '自动裁掉采集黑边',
     cropBordersHint: '按真实画面而不是带黑边的采集帧铺满窗口。屏幕与采集分辨率比例不同时按分辨率精确裁剪，否则从实时画面自动识别画面边界。',
+    hideCursor: '隐藏控制台光标',
+    hideCursorHint: '相对定位下控制台画的光标只是本地推算，会和视频里真实的光标越走越偏；隐藏后只保留视频里的光标。',
     calibration: '鼠标标定',
     calibrated: '已标定',
     notCalibrated: '未标定',

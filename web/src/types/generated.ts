@@ -287,6 +287,13 @@ export interface TargetScreenConfig {
 	 * viewport instead of the padded capture frame.
 	 */
 	cropBorders: boolean;
+	/**
+	 * Hide the console's own pointer overlay / crosshair. In relative mouse
+	 * mode that overlay is only a local accumulation, so it drifts away from
+	 * the real cursor drawn in the video; hiding it leaves the video cursor
+	 * as the single source of truth.
+	 */
+	hideCursor: boolean;
 }
 
 export interface TargetAudioConfig {
