@@ -7,6 +7,10 @@ export default {
     customVersion: 'Fork version',
     build: 'Build',
     diffList: 'Differences from upstream',
+    collectedAt: 'Recorded on',
+    files: 'Files',
+    notFound: 'No such change entry.',
+    backToList: 'Back to the list',
     footer: 'Static page for the CarveOut fork branch. Update this page against feat/split-hid commits after syncing upstream.',
     split: {
       title: 'New HID backend: split routing',
@@ -42,7 +46,11 @@ export default {
     },
     screen_group: {
       title: 'Per-computer Screen settings group + pointer calibration',
-      detail: 'New "Screen" tab on each computer (width/height, border trim, console cursor, calibration state). A four-corner calibration wizard fits a per-target affine (ScreenCalibration a..f, applied to absolute move_abs only) so clicks map exactly onto the real screen; degenerate or axis-swapped fits are rejected with a notice. The Pico plus9329 is now told the configured screen resolution via r,<w>,<h> + h instead of the capture resolution.',
+      detail: 'New "Screen" tab on each computer (width/height, border trim, console cursor, calibration state). Backend per-target ScreenCalibration affine a..f applies to absolute move_abs only, mapping console clicks onto the real screen; the Pico plus9329 is told the configured screen resolution via r,<w>,<h> + h instead of the capture resolution.',
+    },
+    calibration_wizard: {
+      title: 'Four-corner pointer calibration wizard',
+      detail: 'Started from the action bar (left of fullscreen, absolute mode only): the cursor is walked through top-left, top-right, bottom-left, bottom-right; each corner waits 0.6 s for the emulated absolute mouse to arrive before a click is accepted, then an affine is fitted from the real landing points. Degenerate or axis-swapped fits are refused with a notice. The wizard undoes any stored calibration first and honours video rotation.',
     },
     console_cursor: {
       title: 'Console cursor: global + per-computer switches',

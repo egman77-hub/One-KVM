@@ -7,6 +7,10 @@ export default {
     customVersion: '定制版本号',
     build: '构建方式',
     diffList: '与官方差异清单',
+    collectedAt: '收录时间',
+    files: '涉及文件',
+    notFound: '没有这一条差异记录。',
+    backToList: '返回清单',
     footer: '本页面为卡维奥定制分支静态说明；升级同步上游后请对照 feat/split-hid 分支提交记录更新本页。',
     split: {
       title: '新增 HID 后端：分离路由（split）',
@@ -42,7 +46,11 @@ export default {
     },
     screen_group: {
       title: '每台计算机的「屏幕」配置组 + 鼠标指针标定',
-      detail: '计算机设置新增「屏幕」tab（屏幕宽/高、裁边、控制台光标、标定状态）。四角标定向导由后端仿射矩阵拟合（per-target ScreenCalibration a..f，仅对绝对坐标 move_abs 生效），把控制台点击位置精确映射到真实屏幕；对拟合并给出病态/换轴的结果拒绝保存并提示。另：Pico plus9329 侧按屏幕分辨率推 r,<w>,<h> + h 归零，绝对坐标不再用采集分辨率。',
+      detail: '计算机设置新增「屏幕」tab（屏幕宽/高、裁边、控制台光标、标定状态）。后端 per-target ScreenCalibration 仿射矩阵 a..f，仅对绝对坐标 move_abs 生效，把控制台点击位置映射到真实屏幕；Pico plus9329 按屏幕分辨率推 r,<w>,<h> + h 归零，绝对坐标不再用采集分辨率。',
+    },
+    calibration_wizard: {
+      title: '四角鼠标指针标定向导',
+      detail: '从操作栏（全屏按钮左侧，仅绝对模式显示）启动：依次把光标送到左上→右上→左下→右下，每角等 0.6 秒待模拟绝对鼠标走完再收点击，按实际落点拟合仿射并保存。拟合结果病态或换轴时拒绝保存并提示（防止出现左右变上下）。向导会先撤销已存标定再测原始映射，并遵循视频旋转。',
     },
     console_cursor: {
       title: '控制台光标双开关（全局 + 按计算机）',

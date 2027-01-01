@@ -8,6 +8,7 @@ import { useClipboard } from '@/composables/useClipboard'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import CardTitle from './SettingsCardTitle.vue'
 import { Button } from '@/components/ui/button'
+import { forkVersion } from '@/lib/forkChanges'
 
 const props = defineProps<{ active: boolean }>()
 const { t } = useI18n()
@@ -88,7 +89,7 @@ const metrics = computed(() => {
   return result
 })
 const fields = computed(() => [
-  [t('settingsUi.softwareVersion'), system.version ? `One-KVM v${system.version} · CarveOut (fork 0.3.0-cardveout.1)` : '—'],
+  [t('settingsUi.softwareVersion'), system.version ? `One-KVM v${system.version} · CarveOut (fork ${forkVersion})` : '—'],
   [t('settingsUi.operatingSystem'), host.value?.operating_system || '—'],
   [t('settingsUi.processor'), system.deviceInfo?.cpu_model || '—'],
   [t('settingsUi.architecture'), host.value?.architecture || '—'],

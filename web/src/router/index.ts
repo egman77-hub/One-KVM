@@ -35,6 +35,12 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/views/ForkInfoView.vue'),
     meta: { requiresAuth: true },
   },
+  {
+    path: '/fork-info/:key',
+    name: 'ForkInfoDetail',
+    component: () => import('@/views/ForkInfoDetailView.vue'),
+    meta: { requiresAuth: true },
+  },
 ]
 
 const router = createRouter({
