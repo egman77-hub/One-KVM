@@ -281,6 +281,16 @@ export const latchingKeys = [
   CanonicalKey.NumLock,
 ] as const
 
+let macPlatformCache: boolean | null = null
+function isMacPlatform(): boolean {
+  if (macPlatformCache === null) {
+    const nav = navigator as Navigator & { userAgentData?: { platform?: string } }
+    const p = nav.userAgentData?.platform || nav.platform || ''
+    macPlatformCache = /mac|iphone|ipad/i.test(String(p))
+  }
+  return macPlatformCache
+}
+
 // Normalize browser-specific KeyboardEvent.code variants.
 export function normalizeKeyboardCode(code: string, key: string): string {
   if (code === 'IntlBackslash' && (key === '`' || key === '~')) return 'Backquote'
@@ -289,6 +299,14 @@ export function normalizeKeyboardCode(code: string, key: string): string {
   if (code === 'OSLeft') return 'MetaLeft'
   if (code === 'OSRight') return 'MetaRight'
   if (code === '' && key === 'Shift') return 'ShiftRight'
+  // macOS renames PC-layout special keys on external keyboards:
+  // PrintScreen→F13, ScrollLock→F14, Pause→F15. Restore them so KVM hotkeys
+  // (e.g. Scroll Lock x2 + digit on 9116U) work from a physical keyboard.
+  if (isMacPlatform()) {
+    if (code === 'F13') return 'PrintScreen'
+    if (code === 'F14') return 'ScrollLock'
+    if (code === 'F15') return 'Pause'
+  }
   return code
 }
 
