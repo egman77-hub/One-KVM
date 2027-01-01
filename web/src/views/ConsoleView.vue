@@ -2446,9 +2446,17 @@ const calibrationCorners = [
   { x: 0, y: 1 },
   { x: 1, y: 1 },
 ]
+/** Time the emulated absolute mouse needs to walk corner to corner. */
+const CALIBRATION_SETTLE_MS = 600
 const calibration = ref<{
   active: boolean
   done: number
+  /**
+   * False while the last commanded move is still travelling: the emulated
+   * absolute mouse walks to its target in relative chunks, so a click right
+   * after the command would record a half-way position and skew the fit.
+   */
+  armed: boolean
   /** Console points actually commanded (after undoing any stored calibration). */
   sent: { x: number; y: number }[]
   /** Where the real pointer landed in the video, in unrotated console space. */
@@ -2456,6 +2464,7 @@ const calibration = ref<{
 }>({
   active: false,
   done: 0,
+  armed: false,
   sent: [],
   observed: [],
 })
@@ -2488,11 +2497,16 @@ function sendCalibrationTarget(index: number) {
   if (!corner) return
   const target = uncalibratedPoint(corner)
   calibration.value.sent.push(target)
+  // Hold clicks until the emulated absolute mouse has walked to the corner.
+  calibration.value.armed = false
   sendMouseEvent({
     type: 'move_abs',
     x: Math.round(target.x * 32767),
     y: Math.round(target.y * 32767),
   })
+  window.setTimeout(() => {
+    if (calibration.value.active) calibration.value.armed = true
+  }, CALIBRATION_SETTLE_MS)
 }
 
 async function startCalibration() {
@@ -2501,7 +2515,7 @@ async function startCalibration() {
     toast.error(t('console.calibration.needTarget'))
     return
   }
-  calibration.value = { active: true, done: 0, sent: [], observed: [] }
+  calibration.value = { active: true, done: 0, armed: false, sent: [], observed: [] }
   sendCalibrationTarget(0)
 }
 
@@ -2517,7 +2531,7 @@ watch(
 )
 
 function cancelCalibration() {
-  calibration.value = { active: false, done: 0, sent: [], observed: [] }
+  calibration.value = { active: false, done: 0, armed: false, sent: [], observed: [] }
 }
 
 function recordCalibrationPoint(e: MouseEvent) {
@@ -2529,6 +2543,7 @@ function recordCalibrationPoint(e: MouseEvent) {
   // lives in the unrotated HID coordinate space.
   const source = rotateAbsolutePosition(nx, ny)
   const state = calibration.value
+  if (!state.armed) return
   state.observed.push({ x: source.x, y: source.y })
   state.done = state.observed.length
   if (state.done < calibrationCorners.length) {
@@ -3739,7 +3754,7 @@ onUnmounted(() => {
                   v-else
                   class="pointer-events-auto flex items-center gap-2 rounded-md bg-black/80 px-3 py-1.5 text-xs text-white shadow"
                 >
-                  <span>{{ t('console.calibration.hint', { step: calibration.done + 1 }) }}</span>
+                  <span>{{ calibration.armed ? t('console.calibration.hint', { step: calibration.done + 1 }) : t('console.calibration.moving') }}</span>
                   <Button variant="ghost" size="sm" @click.stop="cancelCalibration">
                     {{ t('common.cancel') }}
                   </Button>

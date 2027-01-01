@@ -649,6 +649,7 @@ export default {
     calibration: {
       start: 'Calibrate pointer',
       hint: 'Move the target pointer to this corner if needed, then click where it really is ({step}/4)',
+      moving: 'Moving the pointer to this corner…',
       needTarget: 'Pointer calibration needs a multi-target setup (targets are required to store it)',
       saved: 'Pointer calibration saved',
       failed: 'Pointer calibration failed',
