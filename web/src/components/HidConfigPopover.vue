@@ -17,6 +17,7 @@ import {
 import { MousePointer, Move, Loader2 } from 'lucide-vue-next'
 import HelpTooltip from '@/components/HelpTooltip.vue'
 import { useConfigStore } from '@/stores/config'
+import { useTargetsStore } from '@/stores/targets'
 import { HidBackend, OtgHidProfile } from '@/types/generated'
 import { usesCh9329 } from '@/lib/hidGuide'
 
@@ -33,6 +34,10 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const configStore = useConfigStore()
+const targetsStore = useTargetsStore()
+
+/** The active computer's Screen tab can hide the console cursor as well. */
+const showCursorEnabledHere = computed(() => targetsStore.active?.target.screen?.showCursor !== false)
 
 const DEFAULT_MOUSE_MOVE_SEND_INTERVAL_MS = 16
 
@@ -278,9 +283,12 @@ watch(() => props.open, (open) => {
 
           <!-- Show Cursor -->
           <div class="flex items-center justify-between">
-            <Label class="text-xs text-muted-foreground">{{ t('actionbar.showCursor') }}</Label>
+            <Label class="text-xs text-muted-foreground" :title="t('actionbar.showCursorHelp')">{{ t('actionbar.showCursor') }}</Label>
             <Switch v-model="showCursor" />
           </div>
+          <p v-if="showCursor && !showCursorEnabledHere" class="text-xs text-muted-foreground">
+            {{ t('actionbar.showCursorHiddenByComputer') }}
+          </p>
 
           <div class="space-y-2" :aria-busy="hidSaving">
             <div class="flex items-center justify-between gap-3">

@@ -283,17 +283,18 @@ let lastMouseMoveSendTime = 0
 let pendingMouseMove: { type: 'move' | 'move_abs'; x: number; y: number } | null = null
 let accumulatedDelta = { x: 0, y: 0 }
 
-/** Browser-level toggle from the HID popover ("show cursor"). */
+/** Browser-level global switch from the HID popover ("Show Cursor"). */
 const browserCursorVisible = ref(localStorage.getItem('hidShowCursor') !== 'false')
-/** Per-computer switch on the Screen tab: hide the console cursor overlay. */
-const consoleCursorHidden = computed(() => targetsStore.active?.target.screen?.hideCursor === true)
+/** Per-computer switch on the Screen tab ("Show Cursor"), secondary to the global one. */
+const consoleCursorShown = computed(() => targetsStore.active?.target.screen?.showCursor !== false)
 /**
  * The console draws its own crosshair at the locally accumulated pointer
  * position. In relative mouse mode that position drifts away from the real
  * cursor visible in the video, so the Screen tab can turn the overlay off and
- * leave the video cursor as the only pointer.
+ * leave the video cursor as the only pointer. The global switch wins: when it
+ * is off nothing is drawn, whatever the per-computer setting says.
  */
-const cursorVisible = computed(() => browserCursorVisible.value && !consoleCursorHidden.value)
+const cursorVisible = computed(() => browserCursorVisible.value && consoleCursorShown.value)
 let interactionListenersBound = false
 const isConsoleActive = ref(false)
 
@@ -2657,7 +2658,7 @@ async function finishCalibration() {
     await targetsApi.update(targetId, {
       screen: {
         cropBorders: storedScreen?.cropBorders ?? true,
-        hideCursor: storedScreen?.hideCursor ?? false,
+        showCursor: storedScreen?.showCursor !== false,
         calibration: {
           a: inverse[0]!,
           b: inverse[1]!,

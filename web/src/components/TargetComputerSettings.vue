@@ -95,7 +95,7 @@ const tabTriggerClass = 'h-8 gap-1.5 rounded-md border-0 bg-transparent text-mut
 const audio = reactive({ enabled: false, device: AUTO, quality: 'balanced' })
 const wol = reactive({ mac: '', iface: '' })
 const atx = ref<AtxFormValue>(emptyAtx())
-const screen = reactive({ width: 0, height: 0, cropBorders: true, hideCursor: false })
+const screen = reactive({ width: 0, height: 0, cropBorders: true, showCursor: true })
 const calibration = computed(() => item.value?.target.screen?.calibration)
 const calibrated = computed(() => !!calibration.value?.enabled)
 
@@ -213,7 +213,7 @@ function syncForm() {
     screen.width = target.screen.calibration.width
     screen.height = target.screen.calibration.height
     screen.cropBorders = target.screen.cropBorders
-    screen.hideCursor = target.screen.hideCursor
+    screen.showCursor = target.screen.showCursor
     baseline.screen = draft.value.screen
   }
 }
@@ -384,7 +384,7 @@ function screenConfig(): TargetScreenConfig {
   }
   return {
     cropBorders: screen.cropBorders,
-    hideCursor: screen.hideCursor,
+    showCursor: screen.showCursor,
     calibration: { ...(calibration.value ?? IDENTITY_CALIBRATION), ...size },
   }
 }
@@ -622,10 +622,10 @@ async function wake() {
           <Separator />
           <div class="flex items-start justify-between gap-4">
             <div class="space-y-1">
-              <Label :for="`target-${targetId}-hide-cursor`">{{ t('targets.hideCursor') }}</Label>
-              <p class="text-xs text-muted-foreground">{{ t('targets.hideCursorHint') }}</p>
+              <Label :for="`target-${targetId}-show-cursor`">{{ t('targets.showCursor') }}</Label>
+              <p class="text-xs text-muted-foreground">{{ t('targets.showCursorHint') }}</p>
             </div>
-            <Switch :id="`target-${targetId}-hide-cursor`" v-model="screen.hideCursor" />
+            <Switch :id="`target-${targetId}-show-cursor`" v-model="screen.showCursor" />
           </div>
           <Separator />
           <div class="space-y-2">

@@ -1149,7 +1149,7 @@ mod tests {
                 screen: Some(crate::config::TargetScreenConfig {
                     calibration: calibration.clone(),
                     crop_borders: true,
-                    hide_cursor: false,
+                    show_cursor: true,
                 }),
                 ..Default::default()
             },
