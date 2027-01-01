@@ -2378,19 +2378,52 @@ const calibrationCorners = [
   { x: 0, y: 1 },
   { x: 1, y: 1 },
 ]
-const calibration = ref<{ active: boolean; done: number; observed: { x: number; y: number }[] }>({
+const calibration = ref<{
+  active: boolean
+  done: number
+  /** Console points actually commanded (after undoing any stored calibration). */
+  sent: { x: number; y: number }[]
+  /** Where the real pointer landed in the video, in unrotated console space. */
+  observed: { x: number; y: number }[]
+}>({
   active: false,
   done: 0,
+  sent: [],
   observed: [],
 })
+
+/** Stored calibration of the active target, only when it is enabled. */
+function activeCalibration() {
+  const cal = targetsStore.active?.target.screen?.calibration
+  return cal && cal.enabled ? cal : null
+}
+
+/**
+ * The controller maps every `move_abs` through the stored calibration T, so a
+ * corner command would land at F(T(corner)) instead of F(corner). Undo T first
+ * to measure the raw mapping; the point we actually send is recorded too, so a
+ * clamped (out-of-range) corner cannot skew the fit.
+ */
+function uncalibratedPoint(point: { x: number; y: number }) {
+  const cal = activeCalibration()
+  if (!cal) return point
+  const inverse = invertAffine([cal.a, cal.b, cal.c, cal.d, cal.e, cal.f])
+  if (!inverse) return point
+  return {
+    x: Math.max(0, Math.min(1, inverse[0]! * point.x + inverse[1]! * point.y + inverse[2]!)),
+    y: Math.max(0, Math.min(1, inverse[3]! * point.x + inverse[4]! * point.y + inverse[5]!)),
+  }
+}
 
 function sendCalibrationTarget(index: number) {
   const corner = calibrationCorners[index]
   if (!corner) return
+  const target = uncalibratedPoint(corner)
+  calibration.value.sent.push(target)
   sendMouseEvent({
     type: 'move_abs',
-    x: Math.round(corner.x * 32767),
-    y: Math.round(corner.y * 32767),
+    x: Math.round(target.x * 32767),
+    y: Math.round(target.y * 32767),
   })
 }
 
@@ -2400,12 +2433,12 @@ async function startCalibration() {
     toast.error(t('console.calibration.needTarget'))
     return
   }
-  calibration.value = { active: true, done: 0, observed: [] }
+  calibration.value = { active: true, done: 0, sent: [], observed: [] }
   sendCalibrationTarget(0)
 }
 
 function cancelCalibration() {
-  calibration.value = { active: false, done: 0, observed: [] }
+  calibration.value = { active: false, done: 0, sent: [], observed: [] }
 }
 
 function recordCalibrationPoint(e: MouseEvent) {
@@ -2413,8 +2446,11 @@ function recordCalibrationPoint(e: MouseEvent) {
   if (!rect) return
   const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
   const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
+  // Same rotation normalization as getAbsoluteMousePosition: the calibration
+  // lives in the unrotated HID coordinate space.
+  const source = rotateAbsolutePosition(nx, ny)
   const state = calibration.value
-  state.observed.push({ x: nx, y: ny })
+  state.observed.push({ x: source.x, y: source.y })
   state.done = state.observed.length
   if (state.done < calibrationCorners.length) {
     sendCalibrationTarget(state.done)
@@ -2498,10 +2534,12 @@ function invertAffine(m: number[]): number[] | null {
 
 async function finishCalibration() {
   const targetId = targetsStore.activeId
-  const observed = calibration.value.observed
+  const { sent, observed } = calibration.value
   const forward =
-    targetId && observed.length === calibrationCorners.length
-      ? fitAffine(calibrationCorners, observed)
+    targetId &&
+    observed.length === calibrationCorners.length &&
+    sent.length === observed.length
+      ? fitAffine(sent, observed)
       : null
   const inverse = forward ? invertAffine(forward) : null
   cancelCalibration()
