@@ -2,6 +2,7 @@
 import { ref, onMounted, onUnmounted, onActivated, onDeactivated, computed, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { useSystemStore } from '@/stores/system'
 import { useConfigStore } from '@/stores/config'
 import { useAuthStore } from '@/stores/auth'
@@ -13,6 +14,7 @@ import { isWebCodecsAvailable, useH264Direct } from '@/composables/useH264Direct
 import { useWebRTC } from '@/composables/useWebRTC'
 import { useVideoSession } from '@/composables/useVideoSession'
 import { useVideoScaling, type VideoRotation } from '@/composables/useVideoScaling'
+import { useVideoContentBox, type VideoContentBox } from '@/composables/useVideoContentBox'
 import { useFeatureVisibility } from '@/composables/useFeatureVisibility'
 import { useTheme } from '@/composables/useTheme'
 import { useConsoleLayout } from '@/composables/useConsoleLayout'
@@ -70,9 +72,11 @@ import {
 const { t, te } = useI18n()
 const pluginStore = usePluginPolling()
 const router = useRouter()
+const route = useRoute()
 const systemStore = useSystemStore()
 const configStore = useConfigStore()
 const authStore = useAuthStore()
+const targetsStore = useTargetsStore()
 const { connected: wsConnected, networkError: wsNetworkError } = useWebSocket()
 const hidWs = useHidWebSocket()
 const webrtc = useWebRTC()
@@ -136,6 +140,19 @@ const streamSignalState = ref<StreamSignalState>('ok')
 const streamSignalReason = ref<string | null>(null)
 const streamNextRetryMs = ref<number | null>(null)
 
+/** Picture box fitted to the viewport (black-border crop); null = whole frame. */
+const videoContentBox = ref<VideoContentBox | null>(null)
+/** Picture box found by sampling the live frames. */
+const detectedContentBox = ref<VideoContentBox | null>(null)
+const borderCropEnabled = computed(() => targetsStore.active?.target.screen?.cropBorders !== false)
+/** Screen resolution configured for the active computer (0 = not set). */
+const configuredScreenSize = computed(() => {
+  const calibration = targetsStore.active?.target.screen?.calibration
+  const width = calibration?.width ?? 0
+  const height = calibration?.height ?? 0
+  return width > 0 && height > 0 ? { width, height } : null
+})
+
 const {
   workspaceRef: videoWorkspaceRef,
   scaleMode: videoScaleMode,
@@ -144,10 +161,54 @@ const {
   stageClass: videoStageClass,
   containerStyle: videoContainerStyle,
   contentStyle: videoContentStyle,
+  cropBox: videoCropBox,
   updateSourceSize: updateVideoSourceSize,
   clearSourceSize: clearVideoSourceSize,
   setScaleMode: setVideoScaleMode,
-} = useVideoScaling({ rotation: videoRotation })
+} = useVideoScaling({ rotation: videoRotation, contentBox: videoContentBox })
+
+/**
+ * Deterministic crop from the configured screen resolution: capture devices
+ * that letterbox pad the picture centred, so the picture box is the centred
+ * region of screen size inside the capture frame. Skipped when the configured
+ * resolution has the same aspect as the capture — the device then scaled the
+ * picture to fill the frame and there is nothing to trim.
+ */
+const configuredCropBox = computed<VideoContentBox | null>(() => {
+  const screen = configuredScreenSize.value
+  const frame = videoSourceSize.value
+  if (!screen || !frame) return null
+  if (screen.width > frame.width || screen.height > frame.height) return null
+  const frameAspect = frame.width / frame.height
+  const screenAspect = screen.width / screen.height
+  if (Math.abs(screenAspect - frameAspect) / frameAspect < 0.01) return null
+  const width = screen.width / frame.width
+  const height = screen.height / frame.height
+  return {
+    x: (1 - width) / 2,
+    y: (1 - height) / 2,
+    width,
+    height,
+  }
+})
+
+// Fit the real picture (not the padded capture frame) to the viewport: cheap
+// USB capture dongles letterbox the source into a fixed 1920x1080 canvas. The
+// configured resolution wins; detection covers devices without one.
+useVideoContentBox({
+  enabled: computed(() => borderCropEnabled.value && !configuredCropBox.value),
+  frame: videoSourceSize,
+  element: getActiveVideoElement,
+  box: detectedContentBox,
+})
+
+watch(
+  [configuredCropBox, detectedContentBox, borderCropEnabled],
+  ([configured, detected, enabled]) => {
+    videoContentBox.value = enabled ? configured ?? detected : null
+  },
+  { immediate: true },
+)
 
 const backendFps = ref(0)
 watch(h264Direct.size, (size) => {
@@ -2283,6 +2344,14 @@ function getActiveVideoAspectRatio(): number | null {
 }
 
 function getRenderedVideoRect() {
+  // With black borders cropped the container IS the visible picture: the
+  // media overflows it (full frame, pulled up/left) and is clipped, so the
+  // container rect — not the element's — is the coordinate space.
+  if (videoCropBox.value && videoContainerRef.value) {
+    const rect = videoContainerRef.value.getBoundingClientRect()
+    if (rect.width > 0 && rect.height > 0) return rect
+  }
+
   const videoElement = getActiveVideoElement()
   if (!videoElement) return null
 
@@ -2370,7 +2439,6 @@ function getAbsoluteMousePosition(e: MouseEvent) {
 // clicks the spot where the real pointer actually landed in the video. Four
 // (console -> observed) pairs fit the affine F; the value stored is F^-1 so
 // that pressing at console point p lands the pointer exactly at p.
-const targetsStore = useTargetsStore()
 const canCalibrate = computed(() => !!targetsStore.activeId)
 const calibrationCorners = [
   { x: 0, y: 0 },
@@ -2436,6 +2504,17 @@ async function startCalibration() {
   calibration.value = { active: true, done: 0, sent: [], observed: [] }
   sendCalibrationTarget(0)
 }
+
+// "Calibrate in console" link from the computer's Screen settings tab.
+watch(
+  () => [route.query.calibrate, targetsStore.loaded, canCalibrate.value] as const,
+  ([calibrate, loaded, can]) => {
+    if (calibrate !== '1' || !loaded || !can) return
+    void startCalibration()
+    void router.replace({ query: { ...route.query, calibrate: undefined } })
+  },
+  { immediate: true },
+)
 
 function cancelCalibration() {
   calibration.value = { active: false, done: 0, sent: [], observed: [] }
@@ -2548,9 +2627,11 @@ async function finishCalibration() {
     return
   }
   const resolution = systemStore.stream?.resolution
+  const storedScreen = targetsStore.active?.target.screen
   try {
     await targetsApi.update(targetId, {
       screen: {
+        cropBorders: storedScreen?.cropBorders ?? true,
         calibration: {
           a: inverse[0]!,
           b: inverse[1]!,
@@ -2558,8 +2639,10 @@ async function finishCalibration() {
           d: inverse[3]!,
           e: inverse[4]!,
           f: inverse[5]!,
-          width: resolution?.[0] ?? 0,
-          height: resolution?.[1] ?? 0,
+          // Keep the configured screen resolution (the real screen); only fall
+          // back to the stream resolution when it was never set.
+          width: storedScreen?.calibration.width || resolution?.[0] || 0,
+          height: storedScreen?.calibration.height || resolution?.[1] || 0,
           enabled: true,
         },
       },

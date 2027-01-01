@@ -1148,6 +1148,7 @@ mod tests {
             TargetChanges {
                 screen: Some(crate::config::TargetScreenConfig {
                     calibration: calibration.clone(),
+                    crop_borders: true,
                 }),
                 ..Default::default()
             },

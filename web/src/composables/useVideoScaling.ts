@@ -1,6 +1,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import type { CSSProperties, Ref } from 'vue'
 import { useElementSize } from '@vueuse/core'
+import type { VideoContentBox } from './useVideoContentBox'
 
 export type VideoScaleMode = 'fit' | 'actual'
 export type VideoRotation = 0 | 90 | 180 | 270
@@ -10,11 +11,16 @@ export interface VideoSize {
   height: number
 }
 
-export function useVideoScaling(options: { rotation?: Readonly<Ref<VideoRotation>> } = {}) {
+export function useVideoScaling(options: {
+  rotation?: Readonly<Ref<VideoRotation>>
+  /** Detected picture box inside the capture frame (normalized 0..1). */
+  contentBox?: Readonly<Ref<VideoContentBox | null>>
+} = {}) {
   const workspaceRef = ref<HTMLDivElement | null>(null)
   const scaleMode = ref<VideoScaleMode>('fit')
   const sourceSize = ref<VideoSize | null>(null)
   const rotation = options.rotation ?? ref<VideoRotation>(0)
+  const contentBox = options.contentBox ?? ref<VideoContentBox | null>(null)
   const { width: workspaceWidth, height: workspaceHeight } = useElementSize(workspaceRef)
 
   const sourceSizeAvailable = computed(() => sourceSize.value !== null)
@@ -32,8 +38,34 @@ export function useVideoScaling(options: { rotation?: Readonly<Ref<VideoRotation
       : source
   })
 
-  const fittedSize = computed<VideoSize | null>(() => {
+  /**
+   * Picture box in *displayed* orientation, or null when the whole frame is
+   * the picture. Quarter turns drop the box: the crop offsets would have to be
+   * rotated with it and rotated captures are niche.
+   */
+  const cropBox = computed<VideoContentBox | null>(() => {
+    if (hasQuarterTurn.value) return null
+    const box = contentBox.value
+    if (!box) return null
+    return rotation.value === 180
+      ? { x: 1 - box.x - box.width, y: 1 - box.y - box.height, width: box.width, height: box.height }
+      : box
+  })
+
+  /** Size of the visible picture in source pixels (the frame when uncropped). */
+  const pictureSize = computed<VideoSize | null>(() => {
     const source = rotatedSourceSize.value
+    if (!source) return null
+    const box = cropBox.value
+    if (!box) return source
+    return {
+      width: Math.max(1, Math.round(source.width * box.width)),
+      height: Math.max(1, Math.round(source.height * box.height)),
+    }
+  })
+
+  const fittedSize = computed<VideoSize | null>(() => {
+    const source = pictureSize.value
     if (!source || workspaceWidth.value <= 0 || workspaceHeight.value <= 0) return null
 
     const scale = Math.min(
@@ -48,11 +80,10 @@ export function useVideoScaling(options: { rotation?: Readonly<Ref<VideoRotation
 
   const stageClass = computed(() => effectiveScaleMode.value === 'actual'
     ? 'h-max w-max min-h-full min-w-full'
-    : 'h-full w-full'
-  )
+    : 'h-full w-full')
 
   const containerStyle = computed<CSSProperties>(() => {
-    const size = effectiveScaleMode.value === 'actual' ? rotatedSourceSize.value : fittedSize.value
+    const size = effectiveScaleMode.value === 'actual' ? pictureSize.value : fittedSize.value
     if (size) {
       return {
         width: `${size.width}px`,
@@ -69,8 +100,27 @@ export function useVideoScaling(options: { rotation?: Readonly<Ref<VideoRotation
 
   // A quarter turn swaps the displayed dimensions. Keep the video itself at
   // its unrotated dimensions, then rotate it inside the correctly sized frame.
+  // With a crop box the media keeps the full frame size (scaled) and is pulled
+  // up/left so only the picture shows inside the container.
   const contentStyle = computed<CSSProperties>(() => {
-    const size = effectiveScaleMode.value === 'actual' ? rotatedSourceSize.value : fittedSize.value
+    const source = rotatedSourceSize.value
+    const box = cropBox.value
+    const picture = pictureSize.value
+    const shown = effectiveScaleMode.value === 'actual' ? picture : fittedSize.value
+
+    if (source && box && picture && shown) {
+      const scale = shown.width / picture.width
+      return {
+        position: 'absolute',
+        width: `${Math.max(1, Math.round(source.width * scale))}px`,
+        height: `${Math.max(1, Math.round(source.height * scale))}px`,
+        left: `${-Math.round(box.x * source.width * scale)}px`,
+        top: `${-Math.round(box.y * source.height * scale)}px`,
+        transform: `rotate(${rotation.value}deg)`,
+      }
+    }
+
+    const size = shown
     const quarterTurn = hasQuarterTurn.value
 
     return {
@@ -114,6 +164,7 @@ export function useVideoScaling(options: { rotation?: Readonly<Ref<VideoRotation
     stageClass,
     containerStyle,
     contentStyle,
+    cropBox,
     updateSourceSize,
     clearSourceSize,
     setScaleMode,

@@ -280,6 +280,13 @@ export interface ScreenCalibration {
 /** Per-target screen geometry and cursor calibration. */
 export interface TargetScreenConfig {
 	calibration: ScreenCalibration;
+	/**
+	 * Trim the black padding a capture device bakes around the real picture
+	 * (e.g. USB dongles that always deliver 1920x1080 while the source is
+	 * 1440x900 centred). The console fits the detected content box to the
+	 * viewport instead of the padded capture frame.
+	 */
+	cropBorders: boolean;
 }
 
 export interface TargetAudioConfig {

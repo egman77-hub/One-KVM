@@ -194,10 +194,21 @@ impl ScreenCalibration {
 
 /// Per-target screen settings group (UI: "屏幕" tab on the computer page).
 #[typeshare]
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TargetScreenConfig {
     pub calibration: ScreenCalibration,
+    /// Trim the black padding a capture device bakes around the real picture
+    /// (e.g. USB dongles that always deliver 1920x1080 while the source is
+    /// 1440x900 centred). The console fits the detected content box to the
+    /// viewport instead of the padded capture frame.
+    pub crop_borders: bool,
+}
+
+impl Default for TargetScreenConfig {
+    fn default() -> Self {
+        Self { calibration: ScreenCalibration::default(), crop_borders: true }
+    }
 }
 
 /// USB gadget functions (virtual media, network, audio) a target uses when

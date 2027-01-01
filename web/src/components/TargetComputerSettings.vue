@@ -2,15 +2,17 @@
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useConfirmDialog, useTimeoutFn } from '@vueuse/core'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import {
-  ArrowLeft, ArrowRightLeft, AudioLines, Check, ChevronRight, Keyboard, Loader2, Monitor,
+  ArrowLeft, ArrowRightLeft, AudioLines, Check, ChevronRight, Crosshair, Keyboard, Loader2, Monitor,
   Pencil, Power, RadioTower, Save, X,
 } from 'lucide-vue-next'
 import { atxConfigApi, configApi, type DeviceList } from '@/api'
 import type {
-  ActiveLevel, AtxDevices, AtxDriverType, HidBackend, TargetAtxConfig, TargetRequest,
+  ActiveLevel, AtxDevices, AtxDriverType, HidBackend, ScreenCalibration, TargetAtxConfig,
+  TargetRequest, TargetScreenConfig,
 } from '@/types/generated'
 import { supportsOtgFunctions, type HidSelection } from '@/lib/hidGuide'
 import HidDriverForm from '@/components/HidDriverForm.vue'
@@ -40,6 +42,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 const props = defineProps<{ targetId: string }>()
 defineEmits<{ back: [] }>()
 const { t } = useI18n()
+const router = useRouter()
 const targets = useTargetsStore()
 const systemStore = useSystemStore()
 const configStore = useConfigStore()
@@ -47,6 +50,10 @@ const configStore = useConfigStore()
 // reka-ui Select does not accept empty values.
 const AUTO = '__auto__'
 const AUDIO_QUALITIES = ['voice', 'balanced', 'high'] as const
+/** Affine the controller uses when no calibration was fitted. */
+const IDENTITY_CALIBRATION: ScreenCalibration = {
+  a: 1, b: 0, c: 0, d: 0, e: 1, f: 0, width: 0, height: 0, enabled: false,
+}
 
 const item = computed(() => targets.get(props.targetId))
 const isActive = computed(() => targets.activeId === props.targetId)
@@ -57,6 +64,7 @@ const tabs = [
   { id: 'audio', icon: AudioLines, label: 'targets.tabAudio', save: saveAudio },
   { id: 'hid', icon: Keyboard, label: 'targets.tabHid', save: saveHid },
   { id: 'power', icon: Power, label: 'targets.tabPower', save: savePower },
+  { id: 'screen', icon: Crosshair, label: 'targets.tabScreen', save: saveScreen },
 ] as const
 type Tab = typeof tabs[number]['id']
 type Section = Tab | 'name'
@@ -87,6 +95,9 @@ const tabTriggerClass = 'h-8 gap-1.5 rounded-md border-0 bg-transparent text-mut
 const audio = reactive({ enabled: false, device: AUTO, quality: 'balanced' })
 const wol = reactive({ mac: '', iface: '' })
 const atx = ref<AtxFormValue>(emptyAtx())
+const screen = reactive({ width: 0, height: 0, cropBorders: true })
+const calibration = computed(() => item.value?.target.screen?.calibration)
+const calibrated = computed(() => !!calibration.value?.enabled)
 
 function emptyBinding(pin: number) {
   return { enabled: false, device: '', pin, active_level: 'high' as ActiveLevel }
@@ -130,6 +141,7 @@ const draft = computed(() => ({
   audio: JSON.stringify(audio),
   hid: JSON.stringify(hidSelection.value),
   power: JSON.stringify([atx.value, wol.mac.trim(), wol.iface.trim()]),
+  screen: JSON.stringify(screen),
 }))
 const baseline = reactive<Partial<Record<Section, string>>>({})
 function changed(section: Section) {
@@ -197,6 +209,12 @@ function syncForm() {
     }
     baseline.power = draft.value.power
   }
+  if (!changed('screen')) {
+    screen.width = target.screen.calibration.width
+    screen.height = target.screen.calibration.height
+    screen.cropBorders = target.screen.cropBorders
+    baseline.screen = draft.value.screen
+  }
 }
 
 const { isRevealed, reveal, confirm, cancel } = useConfirmDialog()
@@ -242,8 +260,8 @@ watch([isActive, () => item.value?.target.hid.backend], ([live]) => {
   if (live) void configStore.refreshHid().catch(() => {})
 }, { immediate: true })
 
-async function save(section: Section, request: TargetRequest) {
-  if (saving.value || !changed(section)) return
+async function save(section: Section, request: TargetRequest, force = false) {
+  if (saving.value || (!force && !changed(section))) return
   const submitted = draft.value[section]
   saving.value = section
   saved.value = null
@@ -358,6 +376,33 @@ function savePower() {
   })
 }
 
+function screenConfig(): TargetScreenConfig {
+  const size = {
+    width: Math.max(0, Math.round(screen.width || 0)),
+    height: Math.max(0, Math.round(screen.height || 0)),
+  }
+  return {
+    cropBorders: screen.cropBorders,
+    calibration: { ...(calibration.value ?? IDENTITY_CALIBRATION), ...size },
+  }
+}
+
+function saveScreen() {
+  void save('screen', { screen: screenConfig() })
+}
+
+/** Drop the fitted affine: the controller falls back to the plain mapping. */
+function clearCalibration() {
+  const next = screenConfig()
+  void save('screen', {
+    screen: { ...next, calibration: { ...IDENTITY_CALIBRATION, width: next.calibration.width, height: next.calibration.height } },
+  }, true)
+}
+
+function calibrateInConsole() {
+  void router.push({ path: '/', query: { calibrate: '1' } })
+}
+
 async function activate() {
   try {
     const response = await targets.activate(props.targetId)
@@ -423,7 +468,7 @@ async function wake() {
   </header>
 
   <Tabs :model-value="tab" class="space-y-4" @update:model-value="value => tab = value as Tab">
-    <TabsList class="grid h-auto w-full grid-cols-2 gap-1 rounded-md border border-border bg-muted p-0.5 sm:grid-cols-4">
+    <TabsList class="grid h-auto w-full grid-cols-2 gap-1 rounded-md border border-border bg-muted p-0.5 sm:grid-cols-5">
       <TabsTrigger v-for="entry in tabs" :key="entry.id" :value="entry.id" :class="tabTriggerClass">
         <component :is="entry.icon" class="size-4" />{{ t(entry.label) }}
         <span v-if="changed(entry.id)" class="size-1.5 rounded-full bg-warning" :title="t('targets.unsaved')">
@@ -547,6 +592,47 @@ async function wake() {
               <Input :id="`target-${targetId}-wol-iface`" v-model="wol.iface"
                 :placeholder="t('targets.wolInterfacePlaceholder')" />
             </div>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="screen" class="space-y-4">
+          <div class="grid grid-cols-2 gap-3">
+            <div class="settings-field space-y-2">
+              <Label :for="`target-${targetId}-screen-width`">{{ t('targets.screenWidth') }}</Label>
+              <Input :id="`target-${targetId}-screen-width`" v-model.number="screen.width"
+                type="number" min="0" inputmode="numeric" placeholder="1920" />
+            </div>
+            <div class="settings-field space-y-2">
+              <Label :for="`target-${targetId}-screen-height`">{{ t('targets.screenHeight') }}</Label>
+              <Input :id="`target-${targetId}-screen-height`" v-model.number="screen.height"
+                type="number" min="0" inputmode="numeric" placeholder="1080" />
+            </div>
+          </div>
+          <p class="text-xs text-muted-foreground">{{ t('targets.screenHint') }}</p>
+          <Separator />
+          <div class="flex items-start justify-between gap-4">
+            <div class="space-y-1">
+              <Label :for="`target-${targetId}-crop-borders`">{{ t('targets.cropBorders') }}</Label>
+              <p class="text-xs text-muted-foreground">{{ t('targets.cropBordersHint') }}</p>
+            </div>
+            <Switch :id="`target-${targetId}-crop-borders`" v-model="screen.cropBorders" />
+          </div>
+          <Separator />
+          <div class="space-y-2">
+            <Label>{{ t('targets.calibration') }}</Label>
+            <div class="flex flex-wrap items-center gap-2">
+              <Badge :variant="calibrated ? 'secondary' : 'outline'">
+                {{ calibrated ? t('targets.calibrated') : t('targets.notCalibrated') }}
+              </Badge>
+              <Button size="sm" variant="outline" :disabled="!isActive" @click="calibrateInConsole">
+                <Crosshair class="size-4" />{{ t('targets.calibrationOpen') }}
+              </Button>
+              <Button v-if="calibrated" size="sm" variant="ghost" :disabled="saving === 'screen'"
+                @click="clearCalibration">
+                {{ t('targets.calibrationClear') }}
+              </Button>
+            </div>
+            <p class="text-xs text-muted-foreground">{{ t('targets.calibrationHint') }}</p>
           </div>
         </TabsContent>
       </CardContent>
