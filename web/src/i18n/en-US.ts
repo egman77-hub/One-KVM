@@ -634,6 +634,13 @@ export default {
     videoAlt: 'KVM Video',
     mjpeg: 'MJPEG',
     webrtc: 'WebRTC',
+    calibration: {
+      start: 'Calibrate pointer',
+      hint: 'Move the target pointer to this corner if needed, then click where it really is ({step}/4)',
+      needTarget: 'Pointer calibration needs a multi-target setup (targets are required to store it)',
+      saved: 'Pointer calibration saved',
+      failed: 'Pointer calibration failed',
+    },
     reconnect: 'Refresh Page',
     connecting: 'Connecting...',
     connectionFailed: 'Connection Failed',

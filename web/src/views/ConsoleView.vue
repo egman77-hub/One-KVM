@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { useSystemStore } from '@/stores/system'
 import { useConfigStore } from '@/stores/config'
 import { useAuthStore } from '@/stores/auth'
+import { useTargetsStore } from '@/stores/targets'
 import { useWebSocket } from '@/composables/useWebSocket'
 import { useConsoleEvents } from '@/composables/useConsoleEvents'
 import { useHidWebSocket } from '@/composables/useHidWebSocket'
@@ -17,7 +18,7 @@ import { useTheme } from '@/composables/useTheme'
 import { useConsoleLayout } from '@/composables/useConsoleLayout'
 import { getUnifiedAudio } from '@/composables/useUnifiedAudio'
 import { getMicrophone } from '@/composables/useMicrophone'
-import { streamApi, hidApi, atxApi, atxConfigApi, uacApi } from '@/api'
+import { streamApi, hidApi, atxApi, atxConfigApi, uacApi, targetsApi } from '@/api'
 import { CanonicalKey, HidBackend } from '@/types/generated'
 import type { HidKeyboardEvent, HidMouseEvent } from '@/types/hid'
 import { keyboardEventToCanonicalKey, updateModifierMaskForKey } from '@/lib/keyboardMappings'
@@ -2364,6 +2365,173 @@ function getAbsoluteMousePosition(e: MouseEvent) {
   }
 }
 
+// ---- Screen calibration (4-point manual wizard) -----------------------------
+// For each console corner we command the cursor there, then the operator
+// clicks the spot where the real pointer actually landed in the video. Four
+// (console -> observed) pairs fit the affine F; the value stored is F^-1 so
+// that pressing at console point p lands the pointer exactly at p.
+const targetsStore = useTargetsStore()
+const canCalibrate = computed(() => !!targetsStore.activeId)
+const calibrationCorners = [
+  { x: 0, y: 0 },
+  { x: 1, y: 0 },
+  { x: 0, y: 1 },
+  { x: 1, y: 1 },
+]
+const calibration = ref<{ active: boolean; done: number; observed: { x: number; y: number }[] }>({
+  active: false,
+  done: 0,
+  observed: [],
+})
+
+function sendCalibrationTarget(index: number) {
+  const corner = calibrationCorners[index]
+  if (!corner) return
+  sendMouseEvent({
+    type: 'move_abs',
+    x: Math.round(corner.x * 32767),
+    y: Math.round(corner.y * 32767),
+  })
+}
+
+async function startCalibration() {
+  if (!targetsStore.loaded) await targetsStore.load()
+  if (!targetsStore.activeId) {
+    toast.error(t('console.calibration.needTarget'))
+    return
+  }
+  calibration.value = { active: true, done: 0, observed: [] }
+  sendCalibrationTarget(0)
+}
+
+function cancelCalibration() {
+  calibration.value = { active: false, done: 0, observed: [] }
+}
+
+function recordCalibrationPoint(e: MouseEvent) {
+  const rect = getRenderedVideoRect()
+  if (!rect) return
+  const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
+  const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
+  const state = calibration.value
+  state.observed.push({ x: nx, y: ny })
+  state.done = state.observed.length
+  if (state.done < calibrationCorners.length) {
+    sendCalibrationTarget(state.done)
+  } else {
+    void finishCalibration()
+  }
+}
+
+/** Solve a 3x3 linear system with partial pivoting. */
+function solve3(matrix: number[][], rhs: number[]): number[] | null {
+  const a = matrix.map((row, i) => [...row, rhs[i] as number])
+  for (let col = 0; col < 3; col++) {
+    let pivot = col
+    for (let row = col + 1; row < 3; row++) {
+      if (Math.abs(a[row]![col]!) > Math.abs(a[pivot]![col]!)) pivot = row
+    }
+    if (Math.abs(a[pivot]![col]!) < 1e-9) return null
+    ;[a[col], a[pivot]] = [a[pivot]!, a[col]!]
+    const div = a[col]![col]!
+    for (let c = col; c < 4; c++) a[col]![c] = a[col]![c]! / div
+    for (let row = 0; row < 3; row++) {
+      if (row === col) continue
+      const factor = a[row]![col]!
+      if (!factor) continue
+      for (let c = col; c < 4; c++) a[row]![c] = a[row]![c]! - factor * a[col]![c]!
+    }
+  }
+  return [a[0]![3]!, a[1]![3]!, a[2]![3]!]
+}
+
+/** Least-squares 2x3 affine mapping src -> dst, returned as [a,b,c,d,e,f]. */
+function fitAffine(
+  src: { x: number; y: number }[],
+  dst: { x: number; y: number }[],
+): number[] | null {
+  let sxx = 0
+  let sxy = 0
+  let sx = 0
+  let syy = 0
+  let sy = 0
+  const n = src.length
+  const rhsU = [0, 0, 0]
+  const rhsV = [0, 0, 0]
+  for (let i = 0; i < n; i++) {
+    const s = src[i]!
+    const d = dst[i]!
+    sxx += s.x * s.x
+    sxy += s.x * s.y
+    sx += s.x
+    syy += s.y * s.y
+    sy += s.y
+    rhsU[0]! += s.x * d.x
+    rhsU[1]! += s.y * d.x
+    rhsU[2]! += d.x
+    rhsV[0]! += s.x * d.y
+    rhsV[1]! += s.y * d.y
+    rhsV[2]! += d.y
+  }
+  const matrix = [
+    [sxx, sxy, sx],
+    [sxy, syy, sy],
+    [sx, sy, n],
+  ]
+  const u = solve3(matrix, rhsU)
+  const v = solve3(matrix, rhsV)
+  if (!u || !v) return null
+  return [u[0]!, u[1]!, u[2]!, v[0]!, v[1]!, v[2]!]
+}
+
+/** Invert u = a*x + b*y + c, v = d*x + e*y + f. */
+function invertAffine(m: number[]): number[] | null {
+  const [a, b, c, d, e, f] = m as [number, number, number, number, number, number]
+  const det = a * e - b * d
+  if (Math.abs(det) < 1e-9) return null
+  const ia = e / det
+  const ib = -b / det
+  const id = -d / det
+  const ie = a / det
+  return [ia, ib, -(ia * c + ib * f), id, ie, -(id * c + ie * f)]
+}
+
+async function finishCalibration() {
+  const targetId = targetsStore.activeId
+  const observed = calibration.value.observed
+  const forward =
+    targetId && observed.length === calibrationCorners.length
+      ? fitAffine(calibrationCorners, observed)
+      : null
+  const inverse = forward ? invertAffine(forward) : null
+  cancelCalibration()
+  if (!targetId || !inverse) {
+    toast.error(t('console.calibration.failed'))
+    return
+  }
+  const resolution = systemStore.stream?.resolution
+  try {
+    await targetsApi.update(targetId, {
+      screen: {
+        calibration: {
+          a: inverse[0]!,
+          b: inverse[1]!,
+          c: inverse[2]!,
+          d: inverse[3]!,
+          e: inverse[4]!,
+          f: inverse[5]!,
+          width: resolution?.[0] ?? 0,
+          height: resolution?.[1] ?? 0,
+          enabled: true,
+        },
+      },
+    })
+    toast.success(t('console.calibration.saved'))
+  } catch (error) {
+    toast.error(`${t('console.calibration.failed')}: ${String(error)}`)
+  }
+}
+
 function getLocalRenderedVideoBounds() {
   const container = videoContainerRef.value
   const renderedRect = getRenderedVideoRect()
@@ -2685,6 +2853,8 @@ function handleTouchPointerCancel(e: PointerEvent) {
 function handleMouseMove(e: MouseEvent) {
   updateLocalCrosshairFromEvent(e)
 
+  if (calibration.value.active) return
+
   const videoElement = getActiveVideoElement()
   if (!videoElement) return
 
@@ -2811,6 +2981,11 @@ const pressedMouseButton = ref<'left' | 'right' | 'middle' | null>(null)
 function handleMouseDown(e: MouseEvent) {
   e.preventDefault()
 
+  if (calibration.value.active) {
+    recordCalibrationPoint(e)
+    return
+  }
+
   const container = videoContainerRef.value
   if (container && document.activeElement !== container) {
     if (typeof container.focus === 'function') {
@@ -2839,6 +3014,7 @@ function handleMouseDown(e: MouseEvent) {
 
 function handleMouseUp(e: MouseEvent) {
   e.preventDefault()
+  if (calibration.value.active) return
   handleMouseUpInternal(e.button)
 }
 
@@ -2866,12 +3042,14 @@ function handleMouseUpInternal(rawButton: number) {
 
 function handleWheel(e: WheelEvent) {
   e.preventDefault()
+  if (calibration.value.active) return
   const scroll = e.deltaY > 0 ? -1 : 1
   sendMouseEvent({ type: 'scroll', scroll })
 }
 
 function handleContextMenu(e: MouseEvent) {
   e.preventDefault()
+  if (calibration.value.active) return
 }
 
 function requestPointerLock() {
@@ -3410,7 +3588,7 @@ onUnmounted(() => {
             <div
               ref="videoContainerRef"
               class="relative flex shrink-0 cursor-none items-center justify-center overflow-hidden bg-black touch-none"
-              :style="videoContainerStyle"
+              :style="[videoContainerStyle, calibration.active ? { cursor: 'crosshair' } : null]"
               tabindex="0"
               @mouseleave="handleMouseLeaveVideo"
               @pointerdown="handleTouchPointerDown"
@@ -3423,6 +3601,29 @@ onUnmounted(() => {
               @wheel.prevent="handleWheel"
               @contextmenu="handleContextMenu"
             >
+              <div
+                v-if="canCalibrate"
+                class="pointer-events-none absolute inset-x-0 top-0 z-30 flex justify-end p-2"
+              >
+                <Button
+                  v-if="!calibration.active"
+                  variant="secondary"
+                  size="sm"
+                  class="pointer-events-auto"
+                  @click.stop="startCalibration"
+                >
+                  {{ t('console.calibration.start') }}
+                </Button>
+                <div
+                  v-else
+                  class="pointer-events-auto flex items-center gap-2 rounded-md bg-black/80 px-3 py-1.5 text-xs text-white shadow"
+                >
+                  <span>{{ t('console.calibration.hint', { step: calibration.done + 1 }) }}</span>
+                  <Button variant="ghost" size="sm" @click.stop="cancelCalibration">
+                    {{ t('common.cancel') }}
+                  </Button>
+                </div>
+              </div>
               <div class="relative shrink-0" :style="videoContentStyle">
                 <img
                   v-show="videoMode === 'mjpeg'"

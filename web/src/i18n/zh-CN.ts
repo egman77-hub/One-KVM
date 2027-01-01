@@ -631,6 +631,13 @@ export default {
     passwordVeryStrong: '很强',
   },
   console: {
+    calibration: {
+      start: '校准鼠标指针',
+      hint: '把目标指针移到这个角，再点击它在画面中实际落点 ({step}/4)',
+      needTarget: '指针校准需要多目标模式（参数保存在目标配置里）',
+      saved: '指针校准已保存',
+      failed: '指针校准失败',
+    },
     videoAlt: 'KVM 视频',
     mjpeg: 'MJPEG',
     webrtc: 'WebRTC',
