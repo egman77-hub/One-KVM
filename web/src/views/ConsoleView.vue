@@ -67,6 +67,7 @@ import {
   ChevronDown,
   KeyRound,
   Settings,
+  Crosshair,
 } from 'lucide-vue-next'
 
 const { t, te } = useI18n()
@@ -2450,7 +2451,9 @@ function getAbsoluteMousePosition(e: MouseEvent) {
 // clicks the spot where the real pointer actually landed in the video. Four
 // (console -> observed) pairs fit the affine F; the value stored is F^-1 so
 // that pressing at console point p lands the pointer exactly at p.
-const canCalibrate = computed(() => !!targetsStore.activeId)
+// Calibration only makes sense in absolute mouse mode: relative mode has no
+// screen position to map. Showing the button otherwise just covers the video.
+const canCalibrate = computed(() => !!targetsStore.activeId && mouseMode.value === 'absolute')
 const calibrationCorners = [
   { x: 0, y: 0 },
   { x: 1, y: 0 },
@@ -3720,7 +3723,23 @@ onUnmounted(() => {
         @wol="handleWol"
         @open-terminal="openTerminal"
 
-      />
+      >
+        <template #before-display-controls>
+          <Button
+            v-if="canCalibrate && !calibration.active"
+            data-fixed-action
+            variant="ghost"
+            size="sm"
+            class="size-8 p-0 text-xs sm:w-auto sm:gap-1.5 sm:px-2"
+            :aria-label="t('console.calibration.start')"
+            :title="t('console.calibration.start')"
+            @click="startCalibration"
+          >
+            <Crosshair class="size-3.5 sm:size-4" />
+            <span class="hidden xl:inline">{{ t('console.calibration.start') }}</span>
+          </Button>
+        </template>
+      </ActionBar>
     </div>
     <div
       class="flex-1 overflow-hidden relative transition-[padding] duration-300"
@@ -3756,20 +3775,10 @@ onUnmounted(() => {
               @contextmenu="handleContextMenu"
             >
               <div
-                v-if="canCalibrate"
+                v-if="calibration.active"
                 class="pointer-events-none absolute inset-x-0 top-0 z-30 flex justify-end p-2"
               >
-                <Button
-                  v-if="!calibration.active"
-                  variant="secondary"
-                  size="sm"
-                  class="pointer-events-auto"
-                  @click.stop="startCalibration"
-                >
-                  {{ t('console.calibration.start') }}
-                </Button>
                 <div
-                  v-else
                   class="pointer-events-auto flex items-center gap-2 rounded-md bg-black/80 px-3 py-1.5 text-xs text-white shadow"
                 >
                   <span>{{ calibration.armed ? t('console.calibration.hint', { step: calibration.done + 1 }) : t('console.calibration.moving') }}</span>

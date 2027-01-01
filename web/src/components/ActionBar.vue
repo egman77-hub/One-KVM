@@ -564,6 +564,9 @@ const hasRightOverflow = computed(() => {
           : 'ml-1 sm:ml-2'"
         :orientation="isSidebarLayout ? 'vertical' : 'horizontal'"
       >
+        <!-- Host-provided actions that sit right next to the display controls -->
+        <slot name="before-display-controls" />
+
         <VideoDisplayControls
           :minimal="minimalDisplayControls"
           :text-only-scale="isSidebarLayout"
