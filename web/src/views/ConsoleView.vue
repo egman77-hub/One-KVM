@@ -2640,6 +2640,23 @@ function invertAffine(m: number[]): number[] | null {
   return [ia, ib, -(ia * c + ib * f), id, ie, -(id * c + ie * f)]
 }
 
+/**
+ * Reject a fit that would make the pointer unusable. If the real pointer
+ * barely moved (stuck on an edge / pointer acceleration off the rails) the four
+ * observed points nearly coincide, the affine becomes near-singular and its
+ * huge coefficients turn left-right movement into up-down movement. A usable
+ * calibration is roughly diagonal and scales within a sane range.
+ */
+function isPlausibleCalibration(forward: number[]): boolean {
+  const [a, b, , d, e] = forward as [number, number, number, number, number, number]
+  const det = a * e - b * d
+  if (!Number.isFinite(det) || Math.abs(det) < 0.25 || Math.abs(det) > 4) return false
+  // Axes must not swap: each output is driven mostly by its own input axis.
+  if (Math.abs(b) > Math.abs(a) * 0.5 + 0.05) return false
+  if (Math.abs(d) > Math.abs(e) * 0.5 + 0.05) return false
+  return true
+}
+
 async function finishCalibration() {
   const targetId = targetsStore.activeId
   const { sent, observed } = calibration.value
@@ -2649,10 +2666,13 @@ async function finishCalibration() {
     sent.length === observed.length
       ? fitAffine(sent, observed)
       : null
-  const inverse = forward ? invertAffine(forward) : null
+  const plausible = forward !== null && isPlausibleCalibration(forward)
+  const inverse = forward && plausible ? invertAffine(forward) : null
   cancelCalibration()
   if (!targetId || !inverse) {
-    toast.error(t('console.calibration.failed'))
+    toast.error(t(plausible || forward === null
+      ? 'console.calibration.failed'
+      : 'console.calibration.unstable'))
     return
   }
   const resolution = systemStore.stream?.resolution

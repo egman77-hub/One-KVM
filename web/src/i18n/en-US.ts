@@ -658,6 +658,7 @@ export default {
       needTarget: 'Pointer calibration needs a multi-target setup (targets are required to store it)',
       saved: 'Pointer calibration saved',
       failed: 'Pointer calibration failed',
+      unstable: 'Calibration looks wrong (the pointer barely moved or the axes are swapped); nothing was saved. Set the screen resolution, turn off "Enhance pointer precision" on the target, then calibrate again.',
     },
     reconnect: 'Refresh Page',
     connecting: 'Connecting...',

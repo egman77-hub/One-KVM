@@ -655,6 +655,7 @@ export default {
       needTarget: '指针校准需要多目标模式（参数保存在目标配置里）',
       saved: '指针校准已保存',
       failed: '指针校准失败',
+      unstable: '校准结果异常（光标几乎没动或方向不对），未保存。请先在屏幕设置里填对分辨率、被控机关掉“提高指针精确度”，再重新标定。',
     },
     videoAlt: 'KVM 视频',
     mjpeg: 'MJPEG',
