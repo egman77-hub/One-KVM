@@ -55,6 +55,31 @@ pub struct SwitchOutcome {
     pub warnings: Vec<String>,
 }
 
+/// Screen resolution the HID absolute path should assume for the active
+/// target.
+///
+/// The Screen settings group records the desktop resolution the controlled
+/// computer really runs (e.g. 1440x900 behind a 1920x1080 capture card that
+/// pads the picture, or a HiDPI panel at 200% scaling). Emulated absolute
+/// mice (the plus9329 Pico) map 0..4095 onto exactly that resolution, so
+/// handing them the capture size lands every target past the picture edge and
+/// the cursor saturates at the border. Falls back to the capture resolution
+/// while no screen size is configured.
+pub fn hid_screen_resolution(config: &AppConfig, capture: (u32, u32)) -> (u32, u32) {
+    config
+        .targets
+        .as_ref()
+        .and_then(|targets| targets.active())
+        .map(|target| {
+            (
+                target.screen.calibration.width,
+                target.screen.calibration.height,
+            )
+        })
+        .filter(|(width, height)| *width > 0 && *height > 0)
+        .unwrap_or(capture)
+}
+
 /// Managed video must stay on the bound card. Audio uses strict recovery
 /// once several computers share the controller.
 pub fn apply_recovery_policy(config: &AppConfig) {
@@ -192,6 +217,8 @@ async fn activate_locked(
     });
     // Cursor calibration is per target; install it as soon as the switch lands.
     state.hid.set_screen_calibration(active.screen.calibration.clone());
+    let (screen_width, screen_height) = hid_screen_resolution(&state.config.get(), (new.video.width, new.video.height));
+    state.hid.set_screen_resolution(screen_width, screen_height).await;
     state.events.mark_device_info_dirty();
     for warning in &activation.warnings {
         warn!("Target {}: {}", active.name, warning);
@@ -244,6 +271,14 @@ pub async fn update_target(
         state
             .hid
             .set_screen_calibration(update.target.screen.calibration.clone());
+        // The Screen group also carries the desktop resolution the emulated
+        // absolute mouse scales against; push it on every save.
+        let (screen_width, screen_height) =
+            hid_screen_resolution(&staged, (staged.video.width, staged.video.height));
+        state
+            .hid
+            .set_screen_resolution(screen_width, screen_height)
+            .await;
         // Name or Wake-on-LAN changed; let clients refresh the label.
         state.events.publish(SystemEvent::TargetChanged {
             active_id: Some(id.to_string()),
@@ -361,5 +396,30 @@ mod tests {
             find_by_id_or_name(&AppConfig::default(), "a1"),
             Err(AppError::BadRequest(_))
         ));
+    }
+
+    #[test]
+    fn hid_screen_resolution_prefers_the_configured_screen_size() {
+        // No screen size configured: the capture resolution is the best guess.
+        let mut config = config();
+        assert_eq!(hid_screen_resolution(&config, (1920, 1080)), (1920, 1080));
+
+        // A padded capture (1440x900 desktop in a 1920x1080 frame) must reach
+        // the emulated absolute mouse as the desktop size, not the frame size.
+        let targets = config.targets.as_mut().unwrap();
+        targets.items[0].screen.calibration.width = 1440;
+        targets.items[0].screen.calibration.height = 900;
+        assert_eq!(hid_screen_resolution(&config, (1920, 1080)), (1440, 900));
+
+        // Half-filled values are ignored.
+        let targets = config.targets.as_mut().unwrap();
+        targets.items[0].screen.calibration.height = 0;
+        assert_eq!(hid_screen_resolution(&config, (1920, 1080)), (1920, 1080));
+
+        // Single-target mode (no targets) always uses the capture resolution.
+        assert_eq!(
+            hid_screen_resolution(&AppConfig::default(), (1280, 720)),
+            (1280, 720)
+        );
     }
 }

@@ -235,6 +235,8 @@ impl AppState {
         let device_info = self.get_device_info().await;
         if let SystemEvent::DeviceInfo { video, .. } = &device_info {
             if let Some((width, height)) = video.resolution {
+                let (width, height) =
+                    crate::targets::hid_screen_resolution(&self.config.get(), (width, height));
                 self.hid.set_screen_resolution(width, height).await;
             }
         }

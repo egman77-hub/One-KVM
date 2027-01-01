@@ -116,8 +116,11 @@ impl RuntimeBuilder {
         if let Some(active) = config.targets.as_ref().and_then(|t| t.active()) {
             hid.set_screen_calibration(active.screen.calibration.clone());
         }
-        hid.set_screen_resolution(video_resolution.width, video_resolution.height)
-            .await;
+        let (screen_width, screen_height) = crate::targets::hid_screen_resolution(
+            &config,
+            (video_resolution.width, video_resolution.height),
+        );
+        hid.set_screen_resolution(screen_width, screen_height).await;
         if let Err(error) = hid.init().await {
             tracing::warn!("Failed to initialize HID backend: {}", error);
         }
