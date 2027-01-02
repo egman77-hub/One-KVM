@@ -9,7 +9,10 @@ import { forkChanges, forkMeta, forkVersion, versionFor } from '@/lib/forkChange
 const { t } = useI18n()
 const router = useRouter()
 
-const changes = computed(() => forkChanges)
+// Newest first: by recording date descending, later entries first within a day.
+const changes = computed(() => forkChanges
+  .map((c, index) => ({ ...c, index }))
+  .sort((a, b) => b.date.localeCompare(a.date) || b.index - a.index))
 </script>
 
 <template>

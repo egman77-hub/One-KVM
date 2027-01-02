@@ -66,10 +66,25 @@ function powerLabel(item: TargetView): string {
   return parts.join(' · ') || t('targets.none')
 }
 
+/** Screen key facts: resolution, border trim, console cursor, calibration. */
+function screenLabel(item: TargetView): string {
+  const screen = item.target.screen
+  const parts = [
+    screen.calibration.width && screen.calibration.height
+      ? `${screen.calibration.width}×${screen.calibration.height}`
+      : t('targets.screenUnset'),
+    `${t('targets.cropBordersShort')} ${screen.crop_borders ? t('common.on') : t('common.off')}`,
+    `${t('targets.showCursorShort')} ${screen.show_cursor ? t('common.on') : t('common.off')}`,
+    screen.calibration.enabled ? t('targets.calibrated') : t('targets.notCalibrated'),
+  ]
+  return parts.join(' · ')
+}
+
 const rows = computed(() => targets.items.map(item => ({
   item,
   video: videoLabel(item),
   hid: hidLabel(item),
+  screen: screenLabel(item),
 })))
 
 function openAdd() {
@@ -145,12 +160,13 @@ async function confirmDelete() {
             <TableHead>{{ t('targets.name') }}</TableHead>
             <TableHead>{{ t('targets.tabVideo') }}</TableHead>
             <TableHead>{{ t('targets.tabHid') }}</TableHead>
+            <TableHead>{{ t('targets.tabScreen') }}</TableHead>
             <TableHead>{{ t('targets.tabPower') }}</TableHead>
             <TableHead class="text-right">{{ t('targets.actions') }}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          <TableRow v-for="{ item, video, hid } in rows" :key="item.target.id"
+          <TableRow v-for="{ item, video, hid, screen } in rows" :key="item.target.id"
             class="cursor-pointer @max-3xl:grid @max-3xl:gap-1.5 @max-3xl:p-3" @click="emit('open', item.target.id)">
             <TableCell class="@max-3xl:min-w-0 @max-3xl:p-0">
               <div class="flex items-center gap-2">
@@ -177,6 +193,10 @@ async function confirmDelete() {
                 <TriangleAlert v-if="hid.missing" class="size-3.5 shrink-0" />
                 {{ hid.text }}
               </span>
+            </TableCell>
+            <TableCell class="text-xs whitespace-normal wrap-anywhere @max-3xl:flex @max-3xl:gap-2 @max-3xl:p-0">
+              <span class="text-muted-foreground @3xl:hidden">{{ t('targets.tabScreen') }}</span>
+              {{ screen }}
             </TableCell>
             <TableCell class="text-xs whitespace-normal wrap-anywhere @max-3xl:flex @max-3xl:gap-2 @max-3xl:p-0">
               <span class="text-muted-foreground @3xl:hidden">{{ t('targets.tabPower') }}</span>
