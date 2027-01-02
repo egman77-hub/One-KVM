@@ -1,6 +1,8 @@
 /* Settings-specific surfaces share the product theme, including dark mode. */
 .settings-page {
-  width: min(1088px, calc(100% - 112px));
+  /* Fill the available width: the old 1088px cap wasted the right half of a
+     wide screen. Gutters stay 64/48px, narrow layouts override below. */
+  width: calc(100% - 112px);
   margin: 0 48px 0 64px;
   padding: 26px 0 44px;
   font-size: 14px;
