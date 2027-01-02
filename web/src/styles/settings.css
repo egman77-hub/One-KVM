@@ -1,9 +1,10 @@
 /* Settings-specific surfaces share the product theme, including dark mode. */
 .settings-page {
-  /* Fill the available width: the old 1088px cap wasted the right half of a
-     wide screen. Gutters stay 64/48px, narrow layouts override below. */
-  width: calc(100% - 112px);
-  margin: 0 48px 0 64px;
+  /* Fluid width: fills the screen on normal desktops, shrinks its gutters on
+     smaller viewports and leaves a sensible reading measure on ultra-wide
+     displays instead of stretching lines edge to edge. */
+  width: min(100% - clamp(32px, 5vw, 112px), 1680px);
+  margin-inline: auto;
   padding: 26px 0 44px;
   font-size: 14px;
   line-height: 1.6;
